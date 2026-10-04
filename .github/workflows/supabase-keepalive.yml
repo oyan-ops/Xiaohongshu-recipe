@@ -2,17 +2,19 @@ name: Supabase keepalive
 
 on:
   schedule:
-    # 每 3 天跑一次，远小于 Supabase 免费版 7 天无活动暂停的阈值
-    - cron: '0 3 */3 * *'
+    # 每天跑一次。只读请求没能阻止暂停，所以改成每天真正写一次库（见 migrations/004_add_keepalive.sql）
+    - cron: '0 3 * * *'
   workflow_dispatch: {}
 
 jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
-      - name: Ping Supabase REST API
+      - name: Write keepalive row via RPC
         run: |
           curl --fail --silent --show-error \
-            "${{ secrets.SUPABASE_URL }}/rest/v1/recipes?select=id&limit=1" \
+            -X POST "${{ secrets.SUPABASE_URL }}/rest/v1/rpc/keepalive_ping" \
             -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
-            -H "Authorization: Bearer ${{ secrets.SUPABASE_ANON_KEY }}"
+            -H "Authorization: Bearer ${{ secrets.SUPABASE_ANON_KEY }}" \
+            -H "Content-Type: application/json" \
+            -d '{}'
