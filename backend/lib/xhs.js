@@ -13,6 +13,7 @@ const loadCookies = () => {
 
 export async function fetchXhsPost(url) {
   const cookieStr = loadCookies();
+  console.log('[XHS] Fetching:', url);
 
   const resp = await fetch(url, {
     headers: {
@@ -25,9 +26,14 @@ export async function fetchXhsPost(url) {
 
   if (!resp.ok) throw new Error(`抓取失败：HTTP ${resp.status}`);
   const html = await resp.text();
+  console.log('[XHS] HTML length:', html.length, 'First 500 chars:', html.substring(0, 500));
 
   const m = html.match(/window\.__INITIAL_STATE__\s*=\s*(\{.+?\})\s*<\/script>/s);
-  if (!m) throw new Error('未找到 __INITIAL_STATE__，cookies 可能已过期，请重新导出');
+  if (!m) {
+    console.log('[XHS] __INITIAL_STATE__ 未找到');
+    throw new Error('未找到 __INITIAL_STATE__，cookies 可能已过期，请重新导出');
+  }
+  console.log('[XHS] Found __INITIAL_STATE__, length:', m[1].length);
 
   let data;
   try {
@@ -36,8 +42,12 @@ export async function fetchXhsPost(url) {
     throw new Error('解析 __INITIAL_STATE__ JSON 失败：' + e.message);
   }
 
+  console.log('[XHS] Data keys:', Object.keys(data));
   const noteMap = data?.note?.noteDetailMap;
-  if (!noteMap) throw new Error('帖子数据缺失，cookies 可能已过期或链接无效');
+  if (!noteMap) {
+    console.log('[XHS] noteDetailMap 为空或不存在。data.note:', data?.note ? Object.keys(data.note) : 'undefined');
+    throw new Error('帖子数据缺失，cookies 可能已过期或链接无效');
+  }
   const noteId = Object.keys(noteMap)[0];
   const note = noteMap[noteId]?.note;
   if (!note) throw new Error('帖子数据为空');
