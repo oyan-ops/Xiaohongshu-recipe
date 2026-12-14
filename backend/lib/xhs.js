@@ -57,17 +57,40 @@ function describeMissingNote(finalUrl, data) {
   return new XhsFetchError(`小红书没有返回帖子内容（落到了 ${where}），请稍后再试`);
 }
 
+// 手动跟随跳转：Node 的 fetch 跨域名跳转（如 xiaohongshu.com → rednote.com）时会丢掉 Cookie，
+// 海外机房 IP 常被导到 rednote.com，丢了 cookie 就只能落到登录页。这里每一跳都带上 cookie 并记录路径。
+const MAX_REDIRECTS = 8;
+async function fetchFollowingRedirects(url, cookieStr) {
+  let current = url;
+  const hops = [];
+  for (let i = 0; i <= MAX_REDIRECTS; i++) {
+    const resp = await fetch(current, {
+      headers: {
+        'Cookie': cookieStr,
+        'User-Agent': UA,
+        'Referer': 'https://www.xiaohongshu.com/',
+      },
+      redirect: 'manual',
+    });
+    const u = new URL(current);
+    hops.push(`${resp.status} ${u.host}${u.pathname}`);
+    const loc = resp.headers.get('location');
+    if (resp.status >= 300 && resp.status < 400 && loc) {
+      current = new URL(loc, current).href;
+      continue;
+    }
+    console.log('[XHS] Redirect chain:', hops.join(' -> '));
+    // 让调用方能拿到最终网址
+    Object.defineProperty(resp, 'url', { value: current });
+    return resp;
+  }
+  throw new XhsFetchError('小红书跳转次数过多：' + hops.join(' -> '));
+}
+
 async function fetchOnce(url, cookieStr) {
   console.log('[XHS] Fetching:', url);
 
-  const resp = await fetch(url, {
-    headers: {
-      'Cookie': cookieStr,
-      'User-Agent': UA,
-      'Referer': 'https://www.xiaohongshu.com/',
-    },
-    redirect: 'follow',
-  });
+  const resp = await fetchFollowingRedirects(url, cookieStr);
 
   if (!resp.ok) throw new XhsFetchError(`抓取失败：小红书返回 HTTP ${resp.status}`, { retryable: resp.status >= 429 });
   const html = await resp.text();
