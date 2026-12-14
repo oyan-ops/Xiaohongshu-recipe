@@ -11,8 +11,53 @@ const loadCookies = () => {
   throw new Error('未找到小红书 cookies。本地需保存到 backend/cookies.txt；部署环境请设置 XHS_COOKIES 环境变量');
 };
 
+// 抓取失败的原因：retryable 表示可能是小红书对服务器 IP 的临时风控，值得再试一次
+class XhsFetchError extends Error {
+  constructor(message, { retryable = true } = {}) {
+    super(message);
+    this.retryable = retryable;
+  }
+}
+
+const MAX_ATTEMPTS = 3;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 export async function fetchXhsPost(url) {
   const cookieStr = loadCookies();
+  let lastErr;
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    try {
+      return await fetchOnce(url, cookieStr);
+    } catch (e) {
+      lastErr = e;
+      console.warn(`[XHS] 第 ${attempt}/${MAX_ATTEMPTS} 次抓取失败：${e.message}`);
+      if (!(e instanceof XhsFetchError) || !e.retryable || attempt === MAX_ATTEMPTS) break;
+      await sleep(1500 * attempt);
+    }
+  }
+  throw lastErr;
+}
+
+// 拿不到帖子时，根据小红书把请求带到了哪里，给出能照着处理的说明
+function describeMissingNote(finalUrl, data) {
+  const where = new URL(finalUrl).pathname;
+  if (/captcha|verify/i.test(where)) {
+    return new XhsFetchError('小红书要求人机验证（风控），请过几分钟再试');
+  }
+  if (/login/i.test(where)) {
+    return new XhsFetchError('小红书 cookies 已过期（被跳到登录页），请重新导出', { retryable: false });
+  }
+  // 404 页上 user.loggedIn 总是 false，不能据此判断 cookies，所以先判断 404
+  if (where === '/404') {
+    return new XhsFetchError('小红书返回 404：这条帖子可能已删除或设为仅自己可见', { retryable: false });
+  }
+  if (data?.user?.loggedIn === false) {
+    return new XhsFetchError('小红书 cookies 已过期（没有登录态），请重新导出', { retryable: false });
+  }
+  return new XhsFetchError(`小红书没有返回帖子内容（落到了 ${where}），请稍后再试`);
+}
+
+async function fetchOnce(url, cookieStr) {
   console.log('[XHS] Fetching:', url);
 
   const resp = await fetch(url, {
@@ -24,16 +69,16 @@ export async function fetchXhsPost(url) {
     redirect: 'follow',
   });
 
-  if (!resp.ok) throw new Error(`抓取失败：HTTP ${resp.status}`);
+  if (!resp.ok) throw new XhsFetchError(`抓取失败：小红书返回 HTTP ${resp.status}`, { retryable: resp.status >= 429 });
   const html = await resp.text();
-  console.log('[XHS] HTML length:', html.length, 'First 500 chars:', html.substring(0, 500));
+  const finalUrl = new URL(resp.url);
+  console.log('[XHS] Final page:', finalUrl.origin + finalUrl.pathname, 'error_code:', finalUrl.searchParams.get('error_code'), 'HTML length:', html.length);
 
   const m = html.match(/window\.__INITIAL_STATE__\s*=\s*(\{.+?\})\s*<\/script>/s);
   if (!m) {
-    console.log('[XHS] __INITIAL_STATE__ 未找到');
-    throw new Error('未找到 __INITIAL_STATE__，cookies 可能已过期，请重新导出');
+    console.log('[XHS] __INITIAL_STATE__ 未找到，页面开头：', html.substring(0, 300));
+    throw describeMissingNote(resp.url, null);
   }
-  console.log('[XHS] Found __INITIAL_STATE__, length:', m[1].length);
 
   let data;
   try {
@@ -43,24 +88,23 @@ export async function fetchXhsPost(url) {
       .replace(/undefined/g, 'null');
     data = JSON.parse(jsonish);
   } catch (e) {
-    throw new Error('解析 __INITIAL_STATE__ JSON 失败：' + e.message);
+    throw new XhsFetchError('解析小红书页面数据失败：' + e.message, { retryable: false });
   }
 
-  console.log('[XHS] Data keys:', Object.keys(data));
   const noteMap = data?.note?.noteDetailMap;
   if (!noteMap) {
-    console.log('[XHS] noteDetailMap 为空或不存在。data.note:', data?.note ? Object.keys(data.note) : 'undefined');
-    throw new Error('帖子数据缺失，cookies 可能已过期或链接无效');
+    console.log('[XHS] noteDetailMap 不存在。state keys:', Object.keys(data), 'loggedIn:', data?.user?.loggedIn);
+    throw describeMissingNote(resp.url, data);
   }
-  const noteId = Object.keys(noteMap)[0];
-  const note = noteMap[noteId]?.note;
-  if (!note) throw new Error('帖子数据为空');
-  // 帖子被删、链接失效或 cookies 没有登录态时，小红书会跳到 /404，state 里只剩一个 key 为 "null" 的空 note
-  if (noteId === 'null' || Object.keys(note).length === 0) {
-    const where = new URL(resp.url).pathname;
-    throw new Error(where === '/404'
-      ? '打不开这条帖子：可能已被删除，或小红书 cookies 已过期（需要重新导出）'
-      : '帖子内容是空的：小红书 cookies 可能已过期，请重新导出');
+  // 优先取链接里那条笔记；否则取第一个有内容的
+  const idFromUrl = new URL(resp.url).pathname.split('/').pop();
+  const noteId = noteMap[idFromUrl]?.note ? idFromUrl
+    : Object.keys(noteMap).find((k) => k !== 'null' && noteMap[k]?.note && Object.keys(noteMap[k].note).length > 0);
+  const note = noteId ? noteMap[noteId].note : null;
+  // 帖子被删、链接失效或没有登录态时，state 里只剩一个 key 为 "null" 的空 note
+  if (!note || Object.keys(note).length === 0) {
+    console.log('[XHS] 笔记为空。noteDetailMap keys:', Object.keys(noteMap), 'loggedIn:', data?.user?.loggedIn);
+    throw describeMissingNote(resp.url, data);
   }
 
   const images = (note.imageList || [])
