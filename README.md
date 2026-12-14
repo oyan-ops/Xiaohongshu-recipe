@@ -60,11 +60,15 @@ PORT=3001
 #### 2. 准备小红书 cookies → `backend/cookies.txt`
 
 1. Chrome 登录 https://www.xiaohongshu.com
-2. F12 → Console 运行 `copy(document.cookie)`
-3. 粘贴到 `backend/cookies.txt` 保存
+2. 打开开发者工具（Mac 按 `Cmd+Option+I`，Windows 按 `F12`）→ 切到 **Network** 标签
+3. 刷新页面，点列表里的第一条请求
+4. 在 **Request Headers** 里找到 `cookie`，复制它的值
+5. 粘贴到 `backend/cookies.txt` 保存
 
-cookies 会过期（数周到数月），失效后重新导出即可。  
-线上部署时将同样的内容设置为环境变量 `XHS_COOKIES`。
+⚠️ 复制到的值里**必须含 `web_session`**，没有它说明登录态没带上，请确认已登录后重新复制。
+
+cookies 会过期（数周到数月），失效后按上面的步骤重新复制即可。  
+线上部署时将同样的内容设置为环境变量 `XHS_COOKIES`；在 Render 上修改 `XHS_COOKIES` 后，要点 **"Save, rebuild, and deploy"**。
 
 #### 3. Supabase 建表
 
@@ -120,7 +124,7 @@ frontend/
 
 ### 常见问题
 
-- **"cookies 可能已过期"** → 重新导出 cookies
+- **"cookies 可能已过期"** → 按[上面的步骤](#2-准备小红书-cookies--backendcookiestxt)从 Network 请求头重新复制 cookie（须含 `web_session`）；线上还要更新 Render 的 `XHS_COOKIES` 并点 "Save, rebuild, and deploy"
 - **Anthropic credit balance too low** → 去 https://console.anthropic.com/settings/billing 充值
 - **端口 3001 被占用** → `lsof -ti:3001 | xargs kill -9`
 - **iOS 分享后没有这个 app 选项** → 苹果暂不支持 PWA share target，目前只能手动复制粘贴
@@ -187,10 +191,14 @@ PORT=3001
 #### 2. RedNote cookies → `backend/cookies.txt`
 
 1. Log into https://www.rednote.com in Chrome
-2. F12 → Console → run `copy(document.cookie)`
-3. Paste into `backend/cookies.txt`
+2. Open DevTools (`Cmd+Option+I` on Mac, `F12` on Windows) → **Network** tab
+3. Refresh the page and click the first request in the list
+4. Under **Request Headers**, copy the value of `cookie`
+5. Paste into `backend/cookies.txt` and save
 
-For cloud deployment, set the same value as the `XHS_COOKIES` env var.
+⚠️ The value **must contain `web_session`**. If it doesn't, the login session wasn't included: make sure you're logged in and copy it again.
+
+For cloud deployment, set the same value as the `XHS_COOKIES` env var. After changing `XHS_COOKIES` on Render, click **"Save, rebuild, and deploy"**.
 
 #### 3. Create the Supabase tables
 
@@ -219,7 +227,7 @@ See [TECH_STACK.md](TECH_STACK.md) for the full list. Grouped by domain: recipes
 
 ### Troubleshooting
 
-- **"cookies expired"** → re-export from Chrome
+- **"cookies expired"** → copy the cookie again from the Network request headers ([steps above](#2-rednote-cookies--backendcookiestxt); it must contain `web_session`); in production, also update `XHS_COOKIES` on Render and click "Save, rebuild, and deploy"
 - **Anthropic credit balance too low** → top up at https://console.anthropic.com/settings/billing
 - **Port 3001 in use** → `lsof -ti:3001 | xargs kill -9`
 - **No "share to app" option on iOS** → not supported by iOS yet; copy-paste workaround above
