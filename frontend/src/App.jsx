@@ -1563,6 +1563,104 @@ async function compressShot(file, maxLength) {
   }
 }
 
+function ShortcutModal({ onClose }) {
+  useBodyScrollLock();
+  // 令牌只放在组件状态里，不写 localStorage
+  const [token, setToken] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [visible, setVisible] = useState(false);
+  const [copied, setCopied] = useState('');
+  const endpoint = new URL(apiUrl('/api/shortcut/save'), window.location.origin).href;
+
+  const request = async (options, fallback) => {
+    try {
+      const res = await authFetch('/api/shortcut/token', options);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || fallback);
+      return data;
+    } catch (e) {
+      // 网络错误和非 JSON 响应的原始报错是英文，换成可读文案
+      throw e instanceof TypeError || e instanceof SyntaxError ? new Error(fallback) : e;
+    }
+  };
+
+  useEffect(() => {
+    request(undefined, '读取令牌失败')
+      .then((d) => setToken(d.token))
+      // 读取失败时不显示“生成令牌”，避免无确认地覆盖已有令牌
+      .catch((e) => { setError(e.message); setLoadFailed(true); })
+      .finally(() => setLoading(false));
+  }, []);
+
+  const generate = async () => {
+    if (token && !confirm('重置后，旧快捷指令会失效。确定重置？')) return;
+    setBusy(true); setError(''); setCopied('');
+    try {
+      const data = await request({ method: 'POST' }, token ? '重置令牌失败' : '生成令牌失败');
+      setToken(data.token);
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  };
+
+  const copy = async (key, value) => {
+    setError('');
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(key);
+      setTimeout(() => setCopied(''), 1500);
+    } catch {
+      if (key === 'token') setVisible(true); // 打码状态下没法手动选中复制
+      setError('复制失败，请手动选择复制');
+    }
+  };
+
+  return (
+    <div className="sheet-overlay" onClick={onClose}>
+      <div className="sheet" style={{ maxWidth: 480 }} onClick={e => e.stopPropagation()}>
+        <div className="sheet-head">
+          <button className="sheet-close" onClick={onClose} aria-label="关闭">✕</button>
+          <h2>iPhone 快捷指令</h2>
+        </div>
+        <div className="sheet-body" style={{ gap: 20 }}>
+          <div className="field">
+            <label htmlFor="shortcut-url">接口地址</label>
+            <div className="row">
+              <input id="shortcut-url" className="input grow" readOnly value={endpoint} onFocus={e => e.target.select()} />
+              <button className="btn" onClick={() => copy('url', endpoint)}>{copied === 'url' ? '已复制' : '复制'}</button>
+            </div>
+          </div>
+
+          {loading ? <p className="empty inline">加载中…</p> : loadFailed ? null : token ? (
+            <>
+              <div className="field">
+                <label htmlFor="shortcut-token">令牌</label>
+                <input id="shortcut-token" className="input" readOnly
+                  value={visible ? token : '•'.repeat(24)} onFocus={e => e.target.select()} />
+              </div>
+              <div className="row">
+                <button className="btn primary" onClick={() => copy('token', token)} disabled={busy}>
+                  {copied === 'token' ? '已复制' : '复制令牌'}
+                </button>
+                <button className="btn ghost" onClick={() => setVisible(!visible)}>{visible ? '隐藏' : '显示'}</button>
+                <button className="btn danger" onClick={generate} disabled={busy}>{busy ? '重置中…' : '重置'}</button>
+              </div>
+            </>
+          ) : (
+            <button className="btn primary" onClick={generate} disabled={busy}>
+              {busy ? '生成中…' : '生成令牌'}
+            </button>
+          )}
+
+          {error && <div className="banner error" role="alert" style={{ margin: 0 }}>{error}</div>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Extract({ folders, activeFolder, onExtracted }) {
   const [url, setUrl] = useState('');
   const [loading, setLoading] = useState(false);
@@ -1571,6 +1669,7 @@ function Extract({ folders, activeFolder, onExtracted }) {
   const [clipHint, setClipHint] = useState('');
   const [destFolder, setDestFolder] = useState(activeFolder);
   const [shots, setShots] = useState([]);
+  const [showShortcut, setShowShortcut] = useState(false);
   const shotsRef = useRef(shots);
   const fileRef = useRef(null);
   shotsRef.current = shots;
@@ -1753,6 +1852,11 @@ function Extract({ folders, activeFolder, onExtracted }) {
 
       {error && <div className="banner error">{error}</div>}
       {status && !error && <div className="banner success">{status}</div>}
+
+      <div style={{ marginTop: 32 }}>
+        <button className="btn ghost tiny" onClick={() => setShowShortcut(true)}>iPhone 快捷指令</button>
+      </div>
+      {showShortcut && <ShortcutModal onClose={() => setShowShortcut(false)} />}
     </div>
   );
 }
