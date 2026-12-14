@@ -37,7 +37,11 @@ export async function fetchXhsPost(url) {
 
   let data;
   try {
-    data = JSON.parse(m[1].replace(/undefined/g, 'null'));
+    // 小红书页面的 state 不是纯 JSON：会有 undefined，最近还出现了 new Set([...]) / new Map([...])
+    const jsonish = m[1]
+      .replace(/new\s+(?:Set|Map)\(\s*(\[[\s\S]*?\])?\s*\)/g, (_, arr) => arr || '[]')
+      .replace(/undefined/g, 'null');
+    data = JSON.parse(jsonish);
   } catch (e) {
     throw new Error('解析 __INITIAL_STATE__ JSON 失败：' + e.message);
   }
@@ -51,6 +55,13 @@ export async function fetchXhsPost(url) {
   const noteId = Object.keys(noteMap)[0];
   const note = noteMap[noteId]?.note;
   if (!note) throw new Error('帖子数据为空');
+  // 帖子被删、链接失效或 cookies 没有登录态时，小红书会跳到 /404，state 里只剩一个 key 为 "null" 的空 note
+  if (noteId === 'null' || Object.keys(note).length === 0) {
+    const where = new URL(resp.url).pathname;
+    throw new Error(where === '/404'
+      ? '打不开这条帖子：可能已被删除，或小红书 cookies 已过期（需要重新导出）'
+      : '帖子内容是空的：小红书 cookies 可能已过期，请重新导出');
+  }
 
   const images = (note.imageList || [])
     .map((i) => i.urlDefault || i.url)
