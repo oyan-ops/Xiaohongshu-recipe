@@ -4,8 +4,8 @@
   "description": "把小红书帖子自动整理成食谱",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#FFF8EC",
-  "theme_color": "#FF8FAB",
+  "background_color": "#F9F4E8",
+  "theme_color": "#F9F4E8",
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }

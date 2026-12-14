@@ -108,46 +108,35 @@ function Login() {
 
   return (
     <div className="app">
-      <div style={{
-        minHeight: '100vh', display: 'flex', flexDirection: 'column',
-        alignItems: 'center', justifyContent: 'center', gap: 20, padding: 32, textAlign: 'center'
-      }}>
-        <h1 className="serif" style={{ fontSize: 36, fontWeight: 600, letterSpacing: '-0.02em' }}>RedRecipe</h1>
-        <p style={{ color: 'var(--ink-soft)', maxWidth: 360, lineHeight: 1.6 }}>
-          把你收藏的小红书帖子,一键变成结构化食谱。登录后开始建立你自己的食谱库。
-        </p>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%', maxWidth: 320 }}>
+      <div className="solo">
+        <div className="solo-plates" aria-hidden="true"><span /><span /><span /></div>
+        <h1>MyRedRecipe</h1>
+        <p>把小红书上收藏的菜谱，整理成自己的食谱库。</p>
+        <div className="solo-form">
           {sent ? (
-            <p style={{ padding: 14, fontSize: 14 }}>
-              登录链接已发到 <strong>{email}</strong>，请前往邮箱点击链接登录。
+            <p className="banner success" style={{ margin: 0 }}>
+              登录链接已发到 <strong>{email}</strong>，去邮箱点开即可登录。
             </p>
           ) : (
-            <form onSubmit={sendMagicLink} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <form onSubmit={sendMagicLink} className="solo-form" style={{ maxWidth: 'none' }}>
               <input
                 type="email"
                 className="input"
                 placeholder="邮箱"
+                aria-label="邮箱"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
               />
-              <button type="submit" className="btn coral" disabled={sending} style={{ padding: '14px 24px' }}>
+              <button type="submit" className="btn primary" disabled={sending}>
                 {sending ? '发送中…' : '发送登录链接'}
               </button>
-              {error && <p style={{ color: 'var(--coral)', fontSize: 13 }}>{error}</p>}
+              {error && <p className="banner error" style={{ margin: 0 }}>{error}</p>}
             </form>
           )}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--ink-mute)', fontSize: 12 }}>
-            <span style={{ flex: 1, height: 1, background: 'var(--line)' }} />
-            或
-            <span style={{ flex: 1, height: 1, background: 'var(--line)' }} />
-          </div>
-          <button className="btn" onClick={() => signInOAuth('google')} style={{ padding: '14px 24px' }}>
-            使用 Google 登录
-          </button>
-          <button className="btn" onClick={() => signInOAuth('github')} style={{ padding: '14px 24px', background: '#24292f', color: '#fff' }}>
-            使用 GitHub 登录
-          </button>
+          <div className="or">或</div>
+          <button className="btn" onClick={() => signInOAuth('google')}>使用 Google 登录</button>
+          <button className="btn" onClick={() => signInOAuth('github')}>使用 GitHub 登录</button>
         </div>
       </div>
     </div>
@@ -210,20 +199,17 @@ function InvitePage({ token, session }) {
 
   return (
     <div className="app">
-      <div style={{
-        minHeight: '100vh', display: 'flex', flexDirection: 'column',
-        alignItems: 'center', justifyContent: 'center', gap: 20, padding: 32, textAlign: 'center'
-      }}>
-        <h1 className="serif" style={{ fontSize: 28, fontWeight: 600 }}>食谱共享邀请</h1>
-        {error && <p className="banner error" style={{ display: 'inline-block' }}>{error}</p>}
+      <div className="solo">
+        <h1 className="small">食谱共享邀请</h1>
+        {error && <p className="banner error">{error}</p>}
         {!error && !invite && <p className="empty">加载中…</p>}
         {invite && (
           <>
-            <p style={{ color: 'var(--ink-soft)', maxWidth: 380, lineHeight: 1.6 }}>
+            <p>
               有人邀请你加入文件夹 <strong>「{invite.folderName || '(未命名)'}」</strong>
               ,权限为 <strong>{invite.role === 'editor' ? '可编辑' : '只读'}</strong>。
             </p>
-            <button className="btn coral" onClick={accept} disabled={accepting} style={{ padding: '14px 24px' }}>
+            <button className="btn primary" onClick={accept} disabled={accepting}>
               {accepting ? '加入中…' : session ? '加入文件夹' : '使用 Google 登录并加入'}
             </button>
           </>
@@ -263,16 +249,13 @@ function PlanInvitePage({ token, session }) {
 
   return (
     <div className="app">
-      <div style={{
-        minHeight: '100vh', display: 'flex', flexDirection: 'column',
-        alignItems: 'center', justifyContent: 'center', gap: 20, padding: 32, textAlign: 'center'
-      }}>
-        <h1 className="serif" style={{ fontSize: 28, fontWeight: 600 }}>做菜计划共享邀请</h1>
-        {error && <p className="banner error" style={{ display: 'inline-block' }}>{error}</p>}
+      <div className="solo">
+        <h1 className="small">做菜计划共享邀请</h1>
+        {error && <p className="banner error">{error}</p>}
         {!error && !invite && <p className="empty">加载中…</p>}
         {invite && (
           <>
-            <p style={{ color: 'var(--ink-soft)', maxWidth: 380, lineHeight: 1.6 }}>
+            <p>
               <strong>{invite.ownerName || invite.ownerEmail || '某用户'}</strong> 邀请你
               {invite.dates && invite.dates.length > 0 ? (
                 <>
@@ -290,7 +273,7 @@ function PlanInvitePage({ token, session }) {
               )}
               ,权限为 <strong>{invite.role === 'editor' ? '可编辑' : '只读'}</strong>。
             </p>
-            <button className="btn coral" onClick={accept} disabled={accepting} style={{ padding: '14px 24px' }}>
+            <button className="btn primary" onClick={accept} disabled={accepting}>
               {accepting ? '加入中…' : session ? '加入计划' : '使用 Google 登录并加入'}
             </button>
           </>
@@ -372,7 +355,7 @@ function Main({ session }) {
           <h1>MyRedRecipe</h1>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <span className="count">{userName}</span>
-            <button className="btn ghost" style={{ padding: '6px 12px', fontSize: 12 }} onClick={signOut}>退出</button>
+            <button className="btn ghost tiny" onClick={signOut}>退出</button>
           </div>
         </div>
         <div className="tabs">
@@ -385,16 +368,15 @@ function Main({ session }) {
 
       <main>
         {tab === 'extract' && (
-          <div className="slide-up">
+          <div>
             <div className="section-head">
               <h2>提取一道食谱</h2>
-              <p>粘贴小红书帖子链接，或整段分享文字。</p>
             </div>
             <Extract folders={folders} activeFolder={activeFolder} onExtracted={onExtracted} />
           </div>
         )}
         {tab === 'library' && (
-          <div className="slide-up">
+          <div>
             <FolderBar
               folders={folders}
               setFolders={setFolders}
@@ -415,12 +397,12 @@ function Main({ session }) {
           </div>
         )}
         {tab === 'plan' && (
-          <div className="slide-up">
+          <div>
             <PlanView cart={cart} mode="plan" session={session} folders={folders} />
           </div>
         )}
         {tab === 'history' && (
-          <div className="slide-up">
+          <div>
             <PlanView cart={cart} mode="history" session={session} folders={folders} />
           </div>
         )}
@@ -428,7 +410,7 @@ function Main({ session }) {
 
       {cart.count > 0 && (
         <button className="cart-fab" onClick={() => setCartOpen(true)}>
-          🧺 菜单 <span className="cart-count">{cart.count}</span>
+          菜单 <span className="cart-count">{cart.count}</span>
         </button>
       )}
       {cartOpen && <CartDrawer cart={cart} onClose={() => setCartOpen(false)} />}
@@ -477,27 +459,23 @@ function InviteClipboardModal({ token, type, onClose }) {
       <div className="sheet" onClick={e => e.stopPropagation()}>
         <div className="sheet-head">
           <button className="sheet-close" onClick={onClose}>✕</button>
-          <h2>收到邀请</h2>
-          <p className="desc">{type === 'plan' ? '做菜计划邀请' : '食谱库邀请'}</p>
+          <h2>{type === 'plan' ? '做菜计划邀请' : '食谱库邀请'}</h2>
         </div>
-        <div className="sheet-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className="sheet-body" style={{ gap: 16 }}>
           {info && (
-            <div style={{ padding: 12, backgroundColor: 'var(--bg-raised)', borderRadius: 8 }}>
-              <div style={{ fontSize: 13, color: 'var(--ink-soft)', marginBottom: 4 }}>来自</div>
+            <div className="info-box">
               <div style={{ fontWeight: 600 }}>{info.ownerName || info.ownerEmail || '未知用户'}</div>
-              <div style={{ fontSize: 12, color: 'var(--ink-soft)', marginTop: 4 }}>
-                权限：{info.role === 'editor' ? '可编辑' : '只读'}
-              </div>
+              <div className="muted" style={{ marginTop: 2 }}>{info.role === 'editor' ? '可编辑' : '只读'}</div>
             </div>
           )}
           {done ? (
-            <div style={{ textAlign: 'center', color: 'var(--green)', padding: 16, fontSize: 16 }}>✓ 已加入！</div>
+            <div className="banner success" style={{ margin: 0, textAlign: 'center' }}>已加入</div>
           ) : (
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button className="btn coral" style={{ flex: 1 }} onClick={accept} disabled={loading}>
+            <div className="row">
+              <button className="btn primary grow" onClick={accept} disabled={loading}>
                 {loading ? '加入中…' : '接受邀请'}
               </button>
-              <button className="btn ghost" style={{ flex: 1 }} onClick={onClose}>忽略</button>
+              <button className="btn ghost grow" onClick={onClose}>忽略</button>
             </div>
           )}
         </div>
@@ -555,11 +533,6 @@ function CartDrawer({ cart, onClose }) {
         <div className="sheet-head">
           <button className="sheet-close" onClick={onClose}>✕</button>
           <h2>{view === 'list' ? '今日菜单' : '食材清单'}</h2>
-          <p className="desc">
-            {view === 'list'
-              ? `已选 ${items.length} 道菜,合计食材会自动合并。`
-              : `${grouped.length} 种食材,逛超市时勾选已购。`}
-          </p>
         </div>
 
         <div className="sheet-body">
@@ -569,29 +542,26 @@ function CartDrawer({ cart, onClose }) {
             <>
               <div className="block">
                 <div className="ing-list">
-                  {items.length === 0 && <p className="empty" style={{ padding: '20px 0' }}>菜单为空</p>}
+                  {items.length === 0 && <p className="empty inline">菜单是空的</p>}
                   {items.map((r) => (
                     <div key={r.id} className="ing">
-                      <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                      <div className="lead">
                         {r.coverImage && (
-                          <img src={cdnImg(r.coverImage)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
-                            onError={(e) => fallbackViaProxy(e, r.coverImage)}
-                            style={{ width: 48, height: 48, borderRadius: 8, objectFit: 'cover' }} />
+                          <img className="plate md" src={cdnImg(r.coverImage)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
+                            onError={(e) => fallbackViaProxy(e, r.coverImage)} />
                         )}
                         <span className="name">{r.title || '未命名'}</span>
                       </div>
-                      <button className="btn ghost" style={{ padding: '6px 12px', fontSize: 12 }} onClick={() => cart.remove(r.id)}>
-                        移除
-                      </button>
+                      <button className="btn ghost tiny" onClick={() => cart.remove(r.id)}>移除</button>
                     </div>
                   ))}
                 </div>
               </div>
               <div className="actions">
-                <button className="btn coral" onClick={() => setView('groceries')} disabled={items.length === 0}>
-                  查看食材清单 →
+                <button className="btn primary" onClick={() => setView('groceries')} disabled={items.length === 0}>
+                  生成食材清单
                 </button>
-                <button className="btn ghost" onClick={() => { cart.clear(); onClose(); }} disabled={items.length === 0}>
+                <button className="btn danger" onClick={() => { cart.clear(); onClose(); }} disabled={items.length === 0}>
                   清空菜单
                 </button>
               </div>
@@ -601,12 +571,10 @@ function CartDrawer({ cart, onClose }) {
               <div className="block">
                 <div className="ing-list">
                   {grouped.map((g) => (
-                    <div key={g.name} className="ing" onClick={() => setChecked(c => ({ ...c, [g.name]: !c[g.name] }))} style={{ cursor: 'pointer' }}>
-                      <div style={{ flex: 1 }}>
-                        <span className="name" style={{ textDecoration: checked[g.name] ? 'line-through' : 'none', opacity: checked[g.name] ? 0.5 : 1 }}>
-                          <span style={{ marginRight: 10 }}>{checked[g.name] ? '☑' : '☐'}</span>
-                          {g.name}
-                        </span>
+                    <div key={g.name} className={`ing pickable ${checked[g.name] ? 'done' : ''}`} onClick={() => setChecked(c => ({ ...c, [g.name]: !c[g.name] }))}>
+                      <span className={`check ${checked[g.name] ? 'on' : ''}`}>{checked[g.name] ? '✓' : ''}</span>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <span className="name">{g.name}</span>
                         <span className="notes">
                           {g.parts.length === 1
                             ? `${g.parts[0].amount || '适量'}${g.parts[0].notes ? '（' + g.parts[0].notes + '）' : ''}`
@@ -618,8 +586,8 @@ function CartDrawer({ cart, onClose }) {
                 </div>
               </div>
               <div className="actions">
-                <button className="btn coral" onClick={copy}>{copied ? '已复制 ✓' : '复制清单'}</button>
-                <button className="btn ghost" onClick={() => setView('list')}>← 返回菜单</button>
+                <button className="btn primary" onClick={copy}>{copied ? '已复制' : '复制清单'}</button>
+                <button className="btn ghost" onClick={() => setView('list')}>返回菜单</button>
               </div>
             </>
           )}
@@ -646,7 +614,7 @@ const formatDateLabel = (iso) => {
   else if (diff > 1 && diff < 7) label = `${diff} 天后`;
   else if (diff < -1 && diff > -7) label = `${-diff} 天前`;
   else label = `${d.getMonth() + 1}月${d.getDate()}日`;
-  return `${label} · ${wd}`;
+  return `${label} ${wd}`;
 };
 const formatFullDate = (iso) => {
   const d = new Date(iso + 'T00:00:00');
@@ -793,28 +761,14 @@ function TopRecipes({ plans }) {
   if (sorted.length === 0) return null;
 
   return (
-    <div style={{ marginTop: 28, paddingBottom: 24, borderBottom: '1px solid var(--border)' }}>
-      <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 12, color: 'var(--ink)' }}>常做的菜</h3>
-      <div style={{ display: 'grid', gap: 8 }}>
+    <div className="top-recipes">
+      <h3 className="subhead">常做的菜</h3>
+      <div className="top-list">
         {sorted.map((item, idx) => (
-          <div key={item.recipeId} style={{
-            display: 'flex', alignItems: 'center', gap: 12,
-            padding: '10px 12px', backgroundColor: 'var(--bg-raised)', borderRadius: 8
-          }}>
-            <div style={{
-              width: 24, height: 24, display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: 14, fontWeight: 700, color: '#B04832'
-            }}>
-              {idx + 1}
-            </div>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--ink)' }}>
-                {item.recipe?.title || '(食谱已删除)'}
-              </div>
-            </div>
-            <div style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
-              {item.count} 次
-            </div>
+          <div key={item.recipeId} className="top-item">
+            <span className="top-rank">{idx + 1}</span>
+            <span className="name">{item.recipe?.title || '(食谱已删除)'}</span>
+            <span className="times">{item.count} 次</span>
           </div>
         ))}
       </div>
@@ -848,19 +802,14 @@ function RangeAddBar({ plans, today, onAdd }) {
 
   return (
     <div className="range-bar">
-      <div className="range-row">
-        <span className="range-label"></span>
-        <input type="date" className="input" value={from} onChange={e => setFrom(e.target.value)} />
-        <span style={{ color: 'var(--ink-mute)' }}>到</span>
-        <input type="date" className="input" value={to} onChange={e => setTo(e.target.value)} />
-      </div>
-      <div className="range-row">
-        <button className="btn ghost" style={{ padding: '6px 10px', fontSize: 12 }} onClick={() => setQuick(3)}>未来 3 天</button>
-        <button className="btn ghost" style={{ padding: '6px 10px', fontSize: 12 }} onClick={() => setQuick(7)}>未来 7 天</button>
-        <button className="btn coral" style={{ padding: '8px 14px', fontSize: 13 }} onClick={apply} disabled={ids.length === 0}>
-          {done ? '已加入 ✓' : `加入菜单 (${ids.length} 道)`}
-        </button>
-      </div>
+      <input type="date" className="input" aria-label="开始日期" value={from} onChange={e => setFrom(e.target.value)} />
+      <span className="sep">到</span>
+      <input type="date" className="input" aria-label="结束日期" value={to} onChange={e => setTo(e.target.value)} />
+      <button className="btn ghost small" onClick={() => setQuick(3)}>3 天</button>
+      <button className="btn ghost small" onClick={() => setQuick(7)}>7 天</button>
+      <button className="btn primary small push" onClick={apply} disabled={ids.length === 0}>
+        {done ? '已加入菜单' : `${ids.length} 道菜加入菜单`}
+      </button>
     </div>
   );
 }
@@ -959,12 +908,7 @@ function PlanView({ cart, mode, session, folders }) {
   return (
     <div>
       <div className="section-head">
-        <div>
-          {mode === 'history'
-            ? <><h2>做菜记录</h2><p>在「计划」里点 ☑ 之后就会出现在这里哟～</p></>
-            : <><h2>做菜计划</h2><p>点日历选一天 → 加菜 / 标做过。或者一次性把几天的菜加进购物车</p></>
-          }
-        </div>
+        <h2>{mode === 'history' ? '做菜记录' : '做菜计划'}</h2>
       </div>
 
       {mode === 'history' && (
@@ -983,10 +927,10 @@ function PlanView({ cart, mode, session, folders }) {
 
       <div className="cal">
         <div className="cal-head">
-          <button className="btn ghost" style={{ padding: '6px 12px', fontSize: 13 }} onClick={goPrev}>‹</button>
+          <button className="btn ghost small" onClick={goPrev} aria-label="上个月">‹</button>
           <div className="cal-title">{viewYear} 年 {viewMonth + 1} 月</div>
-          <button className="btn ghost" style={{ padding: '6px 12px', fontSize: 13 }} onClick={goNext}>›</button>
-          <button className="btn ghost" style={{ padding: '6px 12px', fontSize: 12, marginLeft: 8 }} onClick={goToday}>今天</button>
+          <button className="btn ghost small" onClick={goNext} aria-label="下个月">›</button>
+          <button className="btn ghost small" onClick={goToday}>今天</button>
         </div>
         <div className="cal-weekdays">
           {['日','一','二','三','四','五','六'].map((w) => <div key={w}>{w}</div>)}
@@ -1017,29 +961,30 @@ function PlanView({ cart, mode, session, folders }) {
         </div>
       </div>
 
-      <div className={`plan-day ${isToday ? 'today' : ''}`} style={{ marginTop: 24 }}>
+      <div className={`plan-day ${isToday ? 'today' : ''}`}>
         <div className="plan-day-head">
           <div>
             <div className="plan-big-date">{monthDayLabel(selectedDate)}</div>
-            <div className="plan-weekday">{weekdayLong(selectedDate)}</div>
-            <div className="plan-relative">{relativeLabel(selectedDate)}</div>
+            <div className="plan-weekday">
+              <span>{weekdayLong(selectedDate)}</span>
+              <span>{relativeLabel(selectedDate)}</span>
+            </div>
           </div>
           {mode === 'plan' && (
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            <div className="btns">
               {selectedList.length > 0 && (
-                <button className="btn ghost" style={{ padding: '6px 12px', fontSize: 12 }}
+                <button className="btn ghost small"
                   onClick={() => addAllToCart(selectedList.filter(p => !p.cooked).map(p => p.recipeId))}>全部加入菜单</button>
               )}
-              <button className="btn ghost" style={{ padding: '6px 12px', fontSize: 12 }}
-                onClick={() => setShowShare(true)}>共享计划</button>
+              <button className="btn ghost small" onClick={() => setShowShare(true)}>共享计划</button>
             </div>
           )}
         </div>
 
         {loading
-          ? <p className="empty" style={{ padding: '8px 0', textAlign: 'left', fontSize: 13 }}>加载中…</p>
+          ? <p className="empty inline">加载中…</p>
           : (mode === 'history' && selectedList.length === 0)
-            ? <p className="empty" style={{ padding: '8px 0', textAlign: 'left', fontSize: 13 }}>这一天没有记录</p>
+            ? <p className="empty inline">这一天没有记录</p>
             : (() => {
               const MEALS = [
                 { key: 'breakfast', label: '早餐' },
@@ -1053,11 +998,11 @@ function PlanView({ cart, mode, session, folders }) {
                     const mealPlans = selectedList.filter(p => (p.mealType || 'dinner') === meal.key);
                     if (mode !== 'plan' && mealPlans.length === 0) return null;
                     return (
-                      <div key={meal.key} style={{ marginBottom: 20 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                          <span style={{ fontWeight: 600, fontSize: 14 }}>{meal.label}</span>
+                      <div key={meal.key} className="meal">
+                        <div className="meal-head">
+                          <span>{meal.label}</span>
                           {mode === 'plan' && (
-                            <button className="btn coral" style={{ marginLeft: 'auto', padding: '4px 12px', fontSize: 12 }}
+                            <button className="btn ghost tiny"
                               onClick={() => { setPendingMealType(meal.key); setShowPicker(selectedDate); }}>+ 加菜</button>
                           )}
                         </div>
@@ -1066,12 +1011,13 @@ function PlanView({ cart, mode, session, folders }) {
                             const owner = p.ownerId && userMap[p.ownerId];
                             const ownerName = owner?.name || owner?.email || null;
                             return (
-                              <div key={p.id} className={`plan-card ${p.cooked ? 'cooked' : ''}`}>
+                              <div key={p.id} className={`plan-card ${mode === 'plan' && p.cooked ? 'cooked' : ''}`}>
                                 {mode === 'plan' && (
-                                  <button className="plan-cooked-toggle" onClick={() => toggleCooked(p)}>{p.cooked ? '☑' : '☐'}</button>
+                                  <button className="plan-cooked-toggle" onClick={() => toggleCooked(p)}
+                                    aria-label={p.cooked ? '标为未做' : '标为做过'} aria-pressed={!!p.cooked}>✓</button>
                                 )}
                                 {p.recipe?.coverImage && (
-                                  <img src={cdnImg(p.recipe.coverImage)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
+                                  <img className="plate lg" src={cdnImg(p.recipe.coverImage)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
                                     onError={(e) => fallbackViaProxy(e, p.recipe.coverImage)}
                                     style={{ cursor: p.recipeId ? 'pointer' : 'default' }}
                                     onClick={() => openRecipeById(p.recipeId)} />
@@ -1083,7 +1029,7 @@ function PlanView({ cart, mode, session, folders }) {
                                   {p.recipe?.cookTime && <div className="plan-card-meta">烹饪 {p.recipe.cookTime}</div>}
                                 </div>
                                 {mode === 'plan' && (
-                                  <button className="btn ghost" style={{ padding: '4px 10px', fontSize: 11 }} onClick={() => remove(p.id)}>移除</button>
+                                  <button className="btn danger tiny" onClick={() => remove(p.id)}>移除</button>
                                 )}
                               </div>
                             );
@@ -1165,35 +1111,32 @@ function RecipePickerModal({ date, onClose, onConfirm }) {
           <button className="sheet-close" onClick={onClose}>✕</button>
           <h2>添加菜到 {formatDateLabel(date)}</h2>
         </div>
-        <div className="sheet-body">
-          <input className="input" placeholder="搜索食谱" value={q} onChange={e => setQ(e.target.value)} />
+        <div className="sheet-body" style={{ gap: 12 }}>
+          <input className="input" placeholder="搜索食谱" aria-label="搜索食谱" value={q} onChange={e => setQ(e.target.value)} />
           {loading ? <p className="empty">加载中…</p> : (
             <div className="ing-list">
               {filtered.map(r => (
                 <div
                   key={r.id}
-                  className={`ing ${selected.has(r.id) ? 'selected' : ''}`}
+                  className={`ing pickable ${selected.has(r.id) ? 'picked' : ''}`}
                   onClick={() => toggle(r.id)}
-                  style={{ cursor: 'pointer', backgroundColor: selected.has(r.id) ? '#E6F4FF' : '' }}
                 >
-                  <div style={{ display: 'flex', gap: 10, alignItems: 'center', flex: 1 }}>
-                    {r.coverImage && <img src={cdnImg(r.coverImage)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => fallbackViaProxy(e, r.coverImage)} style={{ width: 36, height: 36, borderRadius: 6, objectFit: 'cover' }} />}
+                  <div className="lead">
+                    {r.coverImage
+                      ? <img className="plate sm" src={cdnImg(r.coverImage)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => fallbackViaProxy(e, r.coverImage)} />
+                      : <span className="plate sm" />}
                     <span className="name">{r.title || '未命名'}</span>
                   </div>
-                  <span className="amount">{selected.has(r.id) ? '✓' : '+'}</span>
+                  <span className={`check ${selected.has(r.id) ? 'on' : ''}`}>{selected.has(r.id) ? '✓' : ''}</span>
                 </div>
               ))}
               {filtered.length === 0 && <p className="empty">没有匹配的食谱</p>}
             </div>
           )}
           {selected.size > 0 && (
-            <div style={{ padding: '16px 0', borderTop: '1px solid var(--line)', marginTop: 16, display: 'flex', gap: 8 }}>
-              <button className="btn coral" style={{ flex: 1 }} onClick={handleConfirm}>
-                添加 {selected.size} 道菜
-              </button>
-              <button className="btn ghost" onClick={onClose}>
-                取消
-              </button>
+            <div className="sheet-foot">
+              <button className="btn primary" onClick={handleConfirm}>添加 {selected.size} 道菜</button>
+              <button className="btn ghost" onClick={onClose}>取消</button>
             </div>
           )}
         </div>
@@ -1284,24 +1227,24 @@ function PlanShareModal({ initialDate, onClose, onMemberRemoved }) {
           <button className="sheet-close" onClick={onClose}>✕</button>
           <h2>共享我的做菜计划</h2>
         </div>
-        <div className="sheet-body">
+        <div className="sheet-body" style={{ gap: 24 }}>
           {loading ? (
             <p className="empty">加载中…</p>
           ) : (
             <>
               {members.length > 0 && (
-                <div style={{ marginBottom: 24 }}>
-                  <h3 style={{ fontSize: 13, fontWeight: 600, marginBottom: 12, color: 'var(--ink)' }}>当前成员</h3>
+                <div>
+                  <h3 className="subhead">成员</h3>
                   <div className="ing-list">
                     {members.map(m => (
-                      <div key={m.userId} className="ing" style={{ justifyContent: 'space-between' }}>
+                      <div key={m.userId} className="ing">
                         <div>
-                          <div className="name">{m.name || m.email}</div>
-                          <div style={{ fontSize: 12, color: 'var(--ink-mute)', marginTop: 4 }}>
-                            {m.role === 'editor' ? '可编辑' : '只读'} · 加入于 {new Date(m.joinedAt).toLocaleDateString('zh-CN')}
-                          </div>
+                          <span className="name">{m.name || m.email}</span>
+                          <span className="notes">
+                            {m.role === 'editor' ? '可编辑' : '只读'}，{new Date(m.joinedAt).toLocaleDateString('zh-CN')} 加入
+                          </span>
                         </div>
-                        <button className="btn ghost" style={{ padding: '4px 10px', fontSize: 11 }} onClick={() => removeMember(m.userId)}>移除</button>
+                        <button className="btn danger tiny" onClick={() => removeMember(m.userId)}>移除</button>
                       </div>
                     ))}
                   </div>
@@ -1309,47 +1252,24 @@ function PlanShareModal({ initialDate, onClose, onMemberRemoved }) {
               )}
 
               <div>
-                <h3 style={{ fontSize: 13, fontWeight: 600, marginBottom: 12, color: 'var(--ink)' }}>选择共享日期</h3>
-                <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-                  <button
-                    className={`btn ghost`}
-                    onClick={() => setDateMode('range')}
-                    style={{ flex: 1, padding: '8px 12px', fontSize: 12, opacity: dateMode === 'range' ? 1 : 0.5 }}
-                  >
-                    日期范围
-                  </button>
-                  <button
-                    className={`btn ghost`}
-                    onClick={() => setDateMode('pick')}
-                    style={{ flex: 1, padding: '8px 12px', fontSize: 12, opacity: dateMode === 'pick' ? 1 : 0.5 }}
-                  >
-                    指定日期
-                  </button>
+                <h3 className="subhead">共享哪几天</h3>
+                <div className="row" style={{ marginBottom: 10 }}>
+                  <button className={`btn small grow ${dateMode === 'range' ? 'on' : 'ghost'}`} onClick={() => setDateMode('range')}>连续几天</button>
+                  <button className={`btn small grow ${dateMode === 'pick' ? 'on' : 'ghost'}`} onClick={() => setDateMode('pick')}>挑选日期</button>
                 </div>
                 {dateMode === 'range' ? (
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12 }}>
-                    <input
-                      type="date"
-                      className="input"
-                      value={dateFrom}
-                      onChange={e => setDateFrom(e.target.value)}
-                      style={{ flex: 1 }}
-                    />
-                    <span style={{ fontSize: 12, color: 'var(--ink-mute)' }}>至</span>
-                    <input
-                      type="date"
-                      className="input"
-                      value={dateTo}
-                      onChange={e => setDateTo(e.target.value)}
-                      style={{ flex: 1 }}
-                    />
+                  <div className="row">
+                    <input type="date" className="input grow" aria-label="开始日期" value={dateFrom} onChange={e => setDateFrom(e.target.value)} />
+                    <span className="muted">到</span>
+                    <input type="date" className="input grow" aria-label="结束日期" value={dateTo} onChange={e => setDateTo(e.target.value)} />
                   </div>
                 ) : (
-                  <div style={{ marginBottom: 12 }}>
-                    <div style={{ marginBottom: 8, display: 'flex', gap: 8 }}>
+                  <>
+                    <div className="row" style={{ marginBottom: 10 }}>
                       <input
                         type="date"
-                        className="input"
+                        className="input grow"
+                        aria-label="添加日期"
                         onChange={e => {
                           if (e.target.value) {
                             const s = new Set(pickedDates);
@@ -1358,72 +1278,56 @@ function PlanShareModal({ initialDate, onClose, onMemberRemoved }) {
                             e.target.value = '';
                           }
                         }}
-                        style={{ flex: 1 }}
                       />
-                      <button className="btn ghost" style={{ padding: '8px 12px', fontSize: 12, whiteSpace: 'nowrap' }}
-                        onClick={() => setPickedDates(new Set([initialDate || todayISO()]))}>
-                        清除
-                      </button>
+                      <button className="btn ghost small" onClick={() => setPickedDates(new Set([initialDate || todayISO()]))}>清除</button>
                     </div>
-                    <div style={{ padding: 12, backgroundColor: 'var(--bg-mute)', borderRadius: 8, maxHeight: 160, overflowY: 'auto' }}>
-                      {pickedDates.size === 0 ? (
-                        <div style={{ fontSize: 12, color: 'var(--ink-mute)' }}>还未选择日期</div>
-                      ) : (
-                        <>
-                          <div style={{ fontSize: 12, color: 'var(--ink-mute)', marginBottom: 8 }}>已选 {pickedDates.size} 天</div>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                            {Array.from(pickedDates).sort().map(d => (
-                              <div
-                                key={d}
-                                style={{
-                                  padding: '4px 8px', backgroundColor: '#E8F4F8', borderRadius: 4, fontSize: 11,
-                                  cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4
-                                }}
-                                onClick={() => { const s = new Set(pickedDates); s.delete(d); setPickedDates(s); }}
-                              >
-                                {new Date(d + 'T00:00:00').getMonth() + 1}月{new Date(d + 'T00:00:00').getDate()}日
-                                <span style={{ marginLeft: 2 }}>✕</span>
-                              </div>
-                            ))}
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                )}
-                <div style={{ marginBottom: 12, fontSize: 12, color: 'var(--ink-mute)' }}>
-                  已选 {dateMode === 'range' ? getSelectedDates().length : pickedDates.size} 天
-                </div>
-
-                <div style={{ marginBottom: 16 }}>
-                  <h3 style={{ fontSize: 13, fontWeight: 600, marginBottom: 12, color: 'var(--ink)' }}>生成邀请链接</h3>
-                  {!invite ? (
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-                      <select className="input" value={inviteRole} onChange={e => setInviteRole(e.target.value)} style={{ flex: 1 }}>
-                        <option value="editor">可编辑</option>
-                        <option value="viewer">只读</option>
-                      </select>
-                      <button className="btn coral" onClick={createInvite} disabled={generating} style={{ padding: '8px 14px' }}>
-                        {generating ? '生成中…' : '生成'}
-                      </button>
-                    </div>
-                  ) : (
-                    <div style={{ padding: 12, backgroundColor: 'var(--bg-mute)', borderRadius: 8, borderLeft: '3px solid var(--primary)' }}>
-                      <div style={{ fontSize: 12, color: 'var(--ink-mute)', marginBottom: 8 }}>邀请链接（7天有效）：</div>
-                      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                        <input
-                          className="input"
-                          value={`${window.location.origin}/plan-invite/${invite.token}`}
-                          readOnly
-                          style={{ flex: 1, fontSize: 11 }}
-                        />
-                        <button className="btn coral" onClick={copyLink} style={{ padding: '8px 12px', fontSize: 11, whiteSpace: 'nowrap' }}>
-                          {copied ? '已复制' : '复制'}
+                    <div className="chips">
+                      {Array.from(pickedDates).sort().map(d => (
+                        <button
+                          key={d}
+                          className="chip"
+                          aria-label={`移除 ${monthDayLabel(d)}`}
+                          onClick={() => { const s = new Set(pickedDates); s.delete(d); setPickedDates(s); }}
+                        >
+                          {monthDayLabel(d)} ✕
                         </button>
-                      </div>
+                      ))}
                     </div>
-                  )}
-                </div>
+                  </>
+                )}
+                <p className="muted" style={{ marginTop: 10 }}>
+                  共 {dateMode === 'range' ? getSelectedDates().length : pickedDates.size} 天
+                </p>
+              </div>
+
+              <div>
+                <h3 className="subhead">邀请链接</h3>
+                {!invite ? (
+                  <div className="row">
+                    <select className="input grow" aria-label="权限" value={inviteRole} onChange={e => setInviteRole(e.target.value)}>
+                      <option value="editor">可编辑</option>
+                      <option value="viewer">只读</option>
+                    </select>
+                    <button className="btn primary" onClick={createInvite} disabled={generating}>
+                      {generating ? '生成中…' : '生成链接'}
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="row">
+                      <input
+                        className="input grow"
+                        aria-label="邀请链接"
+                        value={`${window.location.origin}/plan-invite/${invite.token}`}
+                        readOnly
+                        onFocus={e => e.target.select()}
+                        style={{ fontSize: 13 }}
+                      />
+                      <button className="btn primary" onClick={copyLink}>{copied ? '已复制' : '复制'}</button>
+                    </div>
+                    <p className="muted" style={{ marginTop: 8 }}>7 天内有效</p>
+                  </>
+                )}
               </div>
             </>
           )}
@@ -1552,7 +1456,6 @@ function ShareModal({ folder, onClose }) {
         <div className="sheet-head">
           <button className="sheet-close" onClick={onClose}>✕</button>
           <h2>分享「{folder.name}」</h2>
-          <p className="desc">生成一个邀请链接,谁拿到链接谁就能加入这个文件夹。</p>
         </div>
         <div className="sheet-body">
           {members && (
@@ -1571,20 +1474,18 @@ function ShareModal({ folder, onClose }) {
                       <span className="name">{displayName(m)}</span>
                       <span className="notes">{m.role === 'editor' ? '可编辑' : '只读'}</span>
                     </div>
-                    <button className="btn danger" style={{ padding: '6px 12px', fontSize: 12 }} onClick={() => removeMember(m.userId)}>
-                      移除
-                    </button>
+                    <button className="btn danger tiny" onClick={() => removeMember(m.userId)}>移除</button>
                   </div>
                 ))}
                 {members.members.length === 0 && (
-                  <p className="empty" style={{ padding: '12px 0', textAlign: 'left' }}>暂无成员,生成下方链接邀请。</p>
+                  <p className="empty inline">还没有其他成员</p>
                 )}
               </div>
             </div>
           )}
 
           <div className="field">
-            <label>新邀请权限</label>
+            <label>权限</label>
             <select className="input" value={role} onChange={e => setRole(e.target.value)}>
               <option value="editor">可编辑(增删食谱)</option>
               <option value="viewer">只读</option>
@@ -1600,7 +1501,7 @@ function ShareModal({ folder, onClose }) {
             </select>
           </div>
           {!link
-            ? <button className="btn coral" onClick={generate} disabled={loading}>
+            ? <button className="btn primary" onClick={generate} disabled={loading}>
                 {loading ? '生成中…' : '生成邀请链接'}
               </button>
             : <>
@@ -1608,8 +1509,8 @@ function ShareModal({ folder, onClose }) {
                   <label>邀请链接</label>
                   <input className="input" readOnly value={link} onFocus={e => e.target.select()} />
                 </div>
-                <button className="btn coral" onClick={copy}>
-                  {copied ? '已复制 ✓' : '复制链接'}
+                <button className="btn primary" onClick={copy}>
+                  {copied ? '已复制' : '复制链接'}
                 </button>
               </>
           }
@@ -1647,8 +1548,8 @@ function Extract({ folders, activeFolder, onExtracted }) {
       if (!res.ok) throw new Error(data.error || '抓取失败');
       const n = data.count || 1;
       setStatus(data.duplicate
-        ? `这条之前抓过了,直接打开${n > 1 ? `（${n} 道菜）` : ''}`
-        : `已保存${n > 1 ? ` ${n} 道菜` : ''},正在跳转到「我的食谱」`);
+        ? `这条已经存过了${n > 1 ? `（${n} 道菜）` : ''}，正在打开我的食谱`
+        : `已保存${n > 1 ? ` ${n} 道菜` : ''}，正在打开我的食谱`);
       onExtracted?.();
     } catch (e) { setError(e.message); }
     finally { setLoading(false); }
@@ -1688,19 +1589,15 @@ function Extract({ folders, activeFolder, onExtracted }) {
   return (
     <div>
       {clipHint && !url && (
-        <button
-          className="banner success"
-          style={{ width: '100%', textAlign: 'left', cursor: 'pointer', marginTop: 0, marginBottom: 16 }}
-          onClick={() => { setUrl(clipHint); submit(clipHint); }}
-        >
-          检测到剪贴板里有小红书链接,点击直接提取 →
+        <button className="banner hint" onClick={() => { setUrl(clipHint); submit(clipHint); }}>
+          剪贴板里有一条小红书链接，点这里提取
         </button>
       )}
 
-      <div className="field" style={{ marginBottom: 16 }}>
-        <label>链接 / 分享文字</label>
+      <div className="field" style={{ marginBottom: 12 }}>
         <input
           className="input"
+          aria-label="小红书链接或分享文字"
           value={url}
           onChange={e => setUrl(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && submit(url)}
@@ -1709,16 +1606,16 @@ function Extract({ folders, activeFolder, onExtracted }) {
       </div>
 
       {folders.length > 0 && (
-        <div className="field" style={{ marginBottom: 16 }}>
-          <label>保存到</label>
-          <select className="input" value={destFolder || ''} onChange={e => setDestFolder(e.target.value)}>
+        <div className="field-inline" style={{ marginBottom: 16 }}>
+          <label htmlFor="dest-folder">保存到</label>
+          <select id="dest-folder" className="input" value={destFolder || ''} onChange={e => setDestFolder(e.target.value)}>
             {folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
           </select>
         </div>
       )}
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-        <button className="btn coral" onClick={() => submit(url)} disabled={!url.trim() || loading}>
-          {loading ? '抓取中…' : '抓取并提取'}
+        <button className="btn primary" onClick={() => submit(url)} disabled={!url.trim() || loading}>
+          {loading ? '提取中…' : '提取食谱'}
         </button>
         <button className="btn ghost" onClick={pasteAndExtract} disabled={loading}>
           从剪贴板粘贴
@@ -1806,34 +1703,32 @@ function Library({ recipes, loading, reload, folders, activeFolder, session, car
 
   return (
     <div>
-      <div className="search" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+      <div className="search">
         <input
           className="input"
           value={q}
           onChange={e => setQ(e.target.value)}
           placeholder="搜索食谱或标签"
-          style={{ flex: 1 }}
+          aria-label="搜索食谱或标签"
         />
         {filtered.length > 0 && (
           <button
-            className="btn ghost"
-            style={{ padding: '8px 12px', fontSize: 12, whiteSpace: 'nowrap' }}
+            className={`btn ${batchMode ? 'on' : 'ghost'}`}
             onClick={() => {
               setBatchMode(!batchMode);
               if (batchMode) setSelectedBatch(new Set());
             }}
           >
-            {batchMode ? '取消批量选择' : '批量选择'}
+            {batchMode ? '完成' : '多选'}
           </button>
         )}
       </div>
       {batchMode && (
-        <div className="batch-bar" style={{ padding: '12px 0', display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', gap: 12, alignItems: 'center', whiteSpace: 'nowrap' }}>
-            <span style={{ whiteSpace: 'nowrap' }}>已选择 {selectedBatch.size} 道食谱</span>
+        <div className="batch-bar">
+          <div>
+            <span style={{ whiteSpace: 'nowrap' }}>已选 {selectedBatch.size} 道</span>
             <button
-              className="btn ghost"
-              style={{ padding: '4px 8px', fontSize: 12 }}
+              className="btn ghost tiny"
               onClick={() => {
                 if (selectedBatch.size === filtered.length && selectedBatch.size > 0) {
                   setSelectedBatch(new Set());
@@ -1844,13 +1739,13 @@ function Library({ recipes, loading, reload, folders, activeFolder, session, car
             >
               {selectedBatch.size === filtered.length && selectedBatch.size > 0 ? '取消全选' : '全选'}
             </button>
-            <button className="btn ghost" style={{ padding: '4px 8px', fontSize: 12 }} onClick={() => { setSelectedBatch(new Set()); setBatchMode(false); }}>关闭</button>
           </div>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <div>
             {selectedBatch.size > 0 && (
               <select
                 className="input"
-                style={{ width: 'auto', padding: '8px 12px', fontSize: 14 }}
+                aria-label="移到文件夹"
+                style={{ width: 'auto', padding: '6px 10px', fontSize: 13 }}
                 value=""
                 onChange={(e) => {
                   if (e.target.value) {
@@ -1864,7 +1759,7 @@ function Library({ recipes, loading, reload, folders, activeFolder, session, car
               </select>
             )}
             {selectedBatch.size > 0 && (
-              <button className="btn danger" style={{ padding: '6px 12px', fontSize: 12 }} onClick={bulkDelete}>删除</button>
+              <button className="btn danger small" onClick={bulkDelete}>删除</button>
             )}
           </div>
         </div>
@@ -1873,8 +1768,8 @@ function Library({ recipes, loading, reload, folders, activeFolder, session, car
 
       {filtered.length === 0 ? (
         <div className="empty">
-          <h3>还没有食谱</h3>
-          <p>去「提取」试试吧</p>
+          <h3>{q ? '没有匹配的食谱' : '这里还没有食谱'}</h3>
+          <p>{q ? '换个关键词试试' : '在「提取」里粘贴一条小红书链接'}</p>
         </div>
       ) : (
         <div className="cards">
@@ -1882,7 +1777,6 @@ function Library({ recipes, loading, reload, folders, activeFolder, session, car
             <div
               key={r.id}
               className={`card ${selectedBatch.has(r.id) ? 'selected' : ''}`}
-              style={{ position: 'relative', cursor: batchMode ? 'pointer' : 'default' }}
               onClick={() => {
                 if (batchMode) {
                   const newSet = new Set(selectedBatch);
@@ -1905,31 +1799,31 @@ function Library({ recipes, loading, reload, folders, activeFolder, session, car
                     else newSet.add(r.id);
                     setSelectedBatch(newSet);
                   }}
-                  style={{ position: 'absolute', top: 12, left: 12, width: 18, height: 18, zIndex: 10, cursor: 'pointer' }}
+                  className="card-check"
+                  aria-label={`选择 ${r.title || '未命名'}`}
                   onClick={(e) => e.stopPropagation()}
                 />
               )}
               {r.coverImage
                 ? <img className="card-img" src={cdnImg(r.coverImage)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => fallbackViaProxy(e, r.coverImage)} />
                 : <div className="card-img placeholder" />}
-              {cart && (
+              {cart && !batchMode && (
                 <button
                   className={`card-cart ${cart.has(r.id) ? 'in' : ''}`}
                   onClick={(e) => { e.stopPropagation(); cart.toggle(r.id); }}
                 >
-                  {cart.has(r.id) ? '✓ 已加入' : '+ 加入菜单'}
+                  {cart.has(r.id) ? '已在菜单' : '+ 菜单'}
                 </button>
               )}
               <div className="card-body">
                 <div className="card-title">{r.title || '未命名'}</div>
                 {r.description && <div className="card-desc">{r.description}</div>}
                 <div className="card-meta">
-                  {r.prepTime && <span>准备 {r.prepTime}</span>}
-                  {r.cookTime && <><span className="dot">·</span><span>烹饪 {r.cookTime}</span></>}
-                  {r.servings && <><span className="dot">·</span><span>{r.servings}</span></>}
+                  {r.cookTime && <span>烹饪 {r.cookTime}</span>}
+                  {r.servings && <span>{r.servings}</span>}
                 </div>
                 {labelFor(r.userId) && (
-                  <div className="card-meta" style={{ paddingTop: 0 }}>
+                  <div className="card-meta">
                     <span>{labelFor(r.userId)} 添加</span>
                   </div>
                 )}
@@ -2011,7 +1905,7 @@ function RecipeDetail({ recipe, folders, addedBy, onClose, onDelete, onMove }) {
             <img className="sheet-img" src={cdnImg(recipe.coverImage)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => fallbackViaProxy(e, recipe.coverImage)} />
           )}
           {editingTitle ? (
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12 }}>
+            <div className="row" style={{ marginRight: 40 }}>
               <input
                 type="text"
                 className="input"
@@ -2021,23 +1915,17 @@ function RecipeDetail({ recipe, folders, addedBy, onClose, onDelete, onMove }) {
                 autoFocus
                 style={{ flex: 1 }}
               />
-              <button className="btn coral" onClick={updateTitle} disabled={saveTitle} style={{ padding: '8px 12px', fontSize: 12 }}>{saveTitle ? '保存中...' : '保存'}</button>
-              <button className="btn ghost" onClick={() => { setEditTitle(recipe.title || ''); setEditingTitle(false); }} style={{ padding: '8px 12px', fontSize: 12 }}>取消</button>
+              <button className="btn primary small" onClick={updateTitle} disabled={saveTitle}>{saveTitle ? '保存中…' : '保存'}</button>
+              <button className="btn ghost small" onClick={() => { setEditTitle(recipe.title || ''); setEditingTitle(false); }}>取消</button>
             </div>
           ) : (
-            <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginTop: 12 }}>
-              <h2 style={{ flex: 1, margin: 0 }}>{recipe.title || '未命名'}</h2>
-              <button
-                className="btn ghost"
-                onClick={() => setEditingTitle(true)}
-                style={{ padding: '6px 10px', fontSize: 12, whiteSpace: 'nowrap', flexShrink: 0 }}
-              >
-                编辑
-              </button>
+            <div className="title-row" style={{ marginRight: recipe.coverImage ? 0 : 40 }}>
+              <h2>{recipe.title || '未命名'}</h2>
+              <button className="btn ghost tiny" onClick={() => setEditingTitle(true)} style={{ marginTop: 4 }}>改名</button>
             </div>
           )}
           {recipe.description && <p className="desc">{recipe.description}</p>}
-          {recipe.author && <p className="author">— {recipe.author}</p>}
+          {recipe.author && <p className="author">{recipe.author}</p>}
           {addedBy && <p className="author" style={{ marginTop: 4 }}>由 {addedBy} 添加</p>}
         </div>
 
@@ -2101,16 +1989,17 @@ function RecipeDetail({ recipe, folders, addedBy, onClose, onDelete, onMove }) {
 
           <div className="block">
             <h3>加入计划</h3>
-            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div className="row">
               <input
                 type="date"
                 className="input"
+                aria-label="日期"
                 value={planDate}
                 onChange={(e) => setPlanDate(e.target.value)}
                 style={{ width: 'auto', flex: '0 1 200px' }}
               />
-              <button className="btn coral" onClick={addToPlan}>
-                {planAdded ? '已加入 ✓' : '加入这天'}
+              <button className="btn primary" onClick={addToPlan}>
+                {planAdded ? '已加入' : '加入这天'}
               </button>
             </div>
           </div>
@@ -2122,7 +2011,7 @@ function RecipeDetail({ recipe, folders, addedBy, onClose, onDelete, onMove }) {
             {otherFolders.length > 0 && onMove && (
               <select
                 className="input"
-                style={{ width: 'auto', padding: '12px 14px' }}
+                aria-label="移到文件夹"
                 value=""
                 onChange={(e) => e.target.value && onMove(e.target.value)}
               >
