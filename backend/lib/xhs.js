@@ -12,7 +12,7 @@ const loadCookies = () => {
 };
 
 // 抓取失败的原因：retryable 表示可能是小红书对服务器 IP 的临时风控，值得再试一次
-class XhsFetchError extends Error {
+export class XhsFetchError extends Error {
   constructor(message, { retryable = true } = {}) {
     super(message);
     this.retryable = retryable;

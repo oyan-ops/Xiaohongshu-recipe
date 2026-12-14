@@ -377,22 +377,23 @@ export async function deleteRecipe(client, id) {
   return count > 0;
 }
 
-export async function findRecipesBySource(client, sourceUrl, noteId) {
+// userId：admin client 绕过 RLS，必须传它，否则会查到别人的菜谱。
+export async function findRecipesBySource(client, sourceUrl, noteId, userId) {
+  const recipes = () => {
+    const q = client.from('recipes').select('*');
+    return userId ? q.eq('user_id', userId) : q;
+  };
   // PostgREST .or() 对包含 :/?,& 等特殊字符的 URL 处理不好,改成两次独立查询合并去重。
   const collected = new Map();
   if (noteId) {
-    const { data, error } = await client
-      .from('recipes')
-      .select('*')
+    const { data, error } = await recipes()
       .ilike('source_url', `%${noteId}%`)
       .order('extracted_at', { ascending: false });
     if (error) throw new Error('查重失败：' + error.message);
     for (const r of data || []) collected.set(r.id, r);
   }
   if (sourceUrl) {
-    const { data, error } = await client
-      .from('recipes')
-      .select('*')
+    const { data, error } = await recipes()
       .eq('source_url', sourceUrl)
       .order('extracted_at', { ascending: false });
     if (error) throw new Error('查重失败：' + error.message);
@@ -484,3 +485,47 @@ export async function listSharedOwners(adminClient, userId) {
   return (data || []).map((m) => m.owner_id);
 }
 
+// ─── 快捷指令个人令牌 ────────────────────────────────────────────────────────
+// 以下函数都用 admin client（api_tokens 没有 RLS policy），查询必须显式限定。
+
+export async function getApiToken(adminCli, userId) {
+  const { data, error } = await adminCli
+    .from('api_tokens')
+    .select('token')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) throw new Error('读取令牌失败：' + error.message);
+  return data?.token || null;
+}
+
+// 生成或覆盖：user_id 是主键，旧令牌随之失效。
+export async function saveApiToken(adminCli, userId, token) {
+  const { error } = await adminCli
+    .from('api_tokens')
+    .upsert({ user_id: userId, token, created_at: new Date().toISOString() }, { onConflict: 'user_id' });
+  if (error) throw new Error('保存令牌失败：' + error.message);
+}
+
+export async function findUserIdByApiToken(adminCli, token) {
+  const { data, error } = await adminCli
+    .from('api_tokens')
+    .select('user_id')
+    .eq('token', token)
+    .maybeSingle();
+  if (error) throw new Error('校验令牌失败：' + error.message);
+  return data?.user_id || null;
+}
+
+// 只查或建该用户自己的默认文件夹。不能用 ensureDefaultFolder：
+// 它靠 RLS 限定范围，用 admin client 调用会搬走所有用户的无文件夹菜谱。
+export async function getOrCreateOwnFolder(adminCli, userId) {
+  const { data, error } = await adminCli
+    .from('folders')
+    .select('id')
+    .eq('owner_id', userId)
+    .order('position', { ascending: true })
+    .order('created_at', { ascending: true })
+    .limit(1);
+  if (error) throw new Error('读取文件夹失败：' + error.message);
+  return data?.[0] || createFolder(adminCli, userId, '我的食谱');
+}

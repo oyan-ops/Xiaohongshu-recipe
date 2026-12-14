@@ -1,8 +1,9 @@
 import express from 'express';
 import cors from 'cors';
 import Anthropic from '@anthropic-ai/sdk';
+import crypto from 'crypto';
 import 'dotenv/config';
-import { fetchXhsPost } from './lib/xhs.js';
+import { fetchXhsPost, XhsFetchError } from './lib/xhs.js';
 import { extractVideoFrames } from './lib/video.js';
 import { mirrorImage, uploadImage } from './lib/storage.js';
 import {
@@ -13,6 +14,7 @@ import {
   getFolderMembers, removeFolderMember, getUserProfiles,
   listPlans, createPlan, deletePlan, updatePlanCooked,
   createPlanInvite, readPlanInvite, acceptPlanInvite, listPlanMembers, removePlanMember, listSharedOwners,
+  getApiToken, saveApiToken, findUserIdByApiToken, getOrCreateOwnFolder,
 } from './lib/db.js';
 
 const app = express();
@@ -20,6 +22,11 @@ const PORT = process.env.PORT || 3001;
 
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
+// 快捷指令直接弹出 message，所以它的请求体错误也要用同样的格式。
+app.use('/api/shortcut/save', (err, _req, res, _next) => {
+  const status = err.status || 500;
+  res.status(status).json({ success: false, message: status === 413 ? '分享内容太长' : '请求格式错误' });
+});
 // 请求体解析失败时返回 JSON，而不是 express 默认的 HTML 错误页。
 app.use((err, _req, res, next) => {
   if (err.type === 'entity.too.large') return res.status(413).json({ error: '上传内容太大，请压缩图片或减少张数' });
@@ -102,6 +109,80 @@ async function requireAuth(req, res, next) {
   }
 }
 
+const PARSE_ERROR = '无法解析模型返回内容';
+
+// 抓帖 → 查重 → 调模型 → 入库，from-link 和快捷指令共用。
+// 用 admin client 时必须传 dedupeUserId；用户自己的 client 靠 RLS 限定，不传。
+async function extractFromLink({ client, userId, url, folderId, dedupeUserId }) {
+  const post = await fetchXhsPost(url);
+
+  const existing = await findRecipesBySource(client, post.sourceUrl, post.noteId, dedupeUserId);
+  if (existing.length > 0) {
+    return { recipes: existing, count: existing.length, duplicate: true };
+  }
+
+  const imageUrls = (post.images || []).slice(0, MAX_IMAGES);
+  const imageBlocks = (await Promise.all(imageUrls.map(fetchImageBlock))).filter(Boolean);
+
+  // 视频帖：抽取逐帧截图，把视频里的字幕/步骤喂给模型（治本，避免编造）。
+  // 抽帧失败（如服务器无 ffmpeg）时降级为仅用配图，不阻断提取。
+  let frameBlocks = [];
+  if (post.type === 'video' && post.videoUrl) {
+    try {
+      frameBlocks = await extractVideoFrames(post.videoUrl);
+    } catch (e) {
+      console.warn('视频抽帧失败，降级为仅用图片：', e.message);
+    }
+  }
+
+  const idxHint = imageBlocks.length > 0
+    ? `配图共 ${imageBlocks.length} 张（index 0 到 ${imageBlocks.length - 1}），imageIndex 只能从这些配图里选。`
+    : '本帖无可用配图，imageIndex 一律填 0。';
+  const frameHint = frameBlocks.length > 0
+    ? `另附 ${frameBlocks.length} 张视频逐帧截图（紧随配图之后），是步骤和调料的主要来源，请逐帧阅读字幕、以视频内容为准；这些截图不参与 imageIndex。`
+    : '';
+
+  const content = [
+    ...imageBlocks,
+    ...frameBlocks,
+    {
+      type: 'text',
+      text: `${RECIPE_PROMPT}\n\n---\n帖子标题：${post.title}\n作者：${post.author}\n正文：${post.desc}\n\n${idxHint}${frameHint}`,
+    },
+  ];
+
+  const message = await anthropic.messages.create({
+    model: 'claude-opus-4-7',
+    max_tokens: 4096,
+    messages: [{ role: 'user', content }],
+  });
+
+  const parsed = parseRecipeJson(message.content[0].text);
+  if (!parsed) throw new Error(PARSE_ERROR);
+
+  const recipes = Array.isArray(parsed.recipes) && parsed.recipes.length > 0
+    ? parsed.recipes
+    : [parsed];
+
+  const saved = [];
+  for (const r of recipes) {
+    const idx = Number.isInteger(r.imageIndex) ? r.imageIndex : 0;
+    const dishImage = imageUrls[idx] || post.coverImage || null;
+    const mirrored = dishImage ? await mirrorImage(dishImage) : null;
+    const row = await insertRecipe(client, userId, {
+      ...r,
+      folderId,
+      sourceUrl: post.sourceUrl,
+      videoUrl: post.videoUrl,
+      coverImage: mirrored,
+      author: post.author,
+    });
+    saved.push(row);
+  }
+
+  return { recipes: saved, count: saved.length };
+}
+
 app.post('/api/recipe/from-link', requireAuth, async (req, res) => {
   const url = (req.body?.url || '').trim();
   let folderId = req.body?.folderId || null;
@@ -113,73 +194,8 @@ app.post('/api/recipe/from-link', requireAuth, async (req, res) => {
     const def = await ensureDefaultFolder(req.client, req.userId);
     if (!folderId) folderId = def.id;
 
-    const post = await fetchXhsPost(url);
-
-    const existing = await findRecipesBySource(req.client, post.sourceUrl, post.noteId);
-    if (existing.length > 0) {
-      return res.json({ success: true, recipes: existing, count: existing.length, duplicate: true });
-    }
-
-    const imageUrls = (post.images || []).slice(0, MAX_IMAGES);
-    const imageBlocks = (await Promise.all(imageUrls.map(fetchImageBlock))).filter(Boolean);
-
-    // 视频帖：抽取逐帧截图，把视频里的字幕/步骤喂给模型（治本，避免编造）。
-    // 抽帧失败（如服务器无 ffmpeg）时降级为仅用配图，不阻断提取。
-    let frameBlocks = [];
-    if (post.type === 'video' && post.videoUrl) {
-      try {
-        frameBlocks = await extractVideoFrames(post.videoUrl);
-      } catch (e) {
-        console.warn('视频抽帧失败，降级为仅用图片：', e.message);
-      }
-    }
-
-    const idxHint = imageBlocks.length > 0
-      ? `配图共 ${imageBlocks.length} 张（index 0 到 ${imageBlocks.length - 1}），imageIndex 只能从这些配图里选。`
-      : '本帖无可用配图，imageIndex 一律填 0。';
-    const frameHint = frameBlocks.length > 0
-      ? `另附 ${frameBlocks.length} 张视频逐帧截图（紧随配图之后），是步骤和调料的主要来源，请逐帧阅读字幕、以视频内容为准；这些截图不参与 imageIndex。`
-      : '';
-
-    const content = [
-      ...imageBlocks,
-      ...frameBlocks,
-      {
-        type: 'text',
-        text: `${RECIPE_PROMPT}\n\n---\n帖子标题：${post.title}\n作者：${post.author}\n正文：${post.desc}\n\n${idxHint}${frameHint}`,
-      },
-    ];
-
-    const message = await anthropic.messages.create({
-      model: 'claude-opus-4-7',
-      max_tokens: 4096,
-      messages: [{ role: 'user', content }],
-    });
-
-    const parsed = parseRecipeJson(message.content[0].text);
-    if (!parsed) return res.status(500).json({ error: '无法解析模型返回内容' });
-
-    const recipes = Array.isArray(parsed.recipes) && parsed.recipes.length > 0
-      ? parsed.recipes
-      : [parsed];
-
-    const saved = [];
-    for (const r of recipes) {
-      const idx = Number.isInteger(r.imageIndex) ? r.imageIndex : 0;
-      const dishImage = imageUrls[idx] || post.coverImage || null;
-      const mirrored = dishImage ? await mirrorImage(dishImage) : null;
-      const row = await insertRecipe(req.client, req.userId, {
-        ...r,
-        folderId,
-        sourceUrl: post.sourceUrl,
-        videoUrl: post.videoUrl,
-        coverImage: mirrored,
-        author: post.author,
-      });
-      saved.push(row);
-    }
-
-    res.json({ success: true, recipes: saved, count: saved.length });
+    const result = await extractFromLink({ client: req.client, userId: req.userId, url, folderId });
+    res.json({ success: true, ...result });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: err.message });
@@ -748,6 +764,90 @@ app.post('/api/recipes/evaluate-all', requireAuth, async (req, res) => {
     res.json({ total: list.length, done, failed });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// ─── 苹果快捷指令 ────────────────────────────────────────────────────────────
+// 个人令牌只在 /api/shortcut/save 里识别，requireAuth 不接受它。
+const TOKEN_PREFIX = 'mrr_';
+// 与 frontend/src/App.jsx 的 XHS_URL_RE 规则一致。
+const XHS_URL_RE = /https?:\/\/(?:[\w-]+\.)*(?:xiaohongshu\.com|xhslink\.com|xhslink\.cn)\/[^\s　-〿＀-￯，。！？【】「」『』〔〕()（）]+/i;
+// iOS 请求约 60 秒超时，超过这个时间就先回 202，后台继续处理。
+const SHORTCUT_WAIT_MS = 25_000;
+// `${userId} ${link}` → 处理中的任务。仅单进程内有效。
+const shortcutJobs = new Map();
+
+app.get('/api/shortcut/token', requireAuth, async (req, res) => {
+  try {
+    res.json({ token: await getApiToken(adminClient(), req.userId) });
+  } catch (err) {
+    console.error(err.message);
+    res.status(500).json({ error: '读取令牌失败' });
+  }
+});
+
+app.post('/api/shortcut/token', requireAuth, async (req, res) => {
+  try {
+    const token = TOKEN_PREFIX + crypto.randomBytes(32).toString('base64url');
+    await saveApiToken(adminClient(), req.userId, token);
+    res.json({ token });
+  } catch (err) {
+    console.error(err.message);
+    res.status(500).json({ error: '生成令牌失败' });
+  }
+});
+
+async function saveFromShortcut(userId, url) {
+  const client = adminClient();
+  const folder = await getOrCreateOwnFolder(client, userId);
+  const { recipes, count, duplicate } = await extractFromLink({
+    client, userId, url, folderId: folder.id, dedupeUserId: userId,
+  });
+  if (duplicate) return '这篇之前已经保存过了';
+  return count === 1 ? `已保存「${recipes[0].title || '未命名菜谱'}」` : `已保存 ${count} 道菜`;
+}
+
+// 返回的 Promise 不会 reject，回了 202 之后出错也只记日志。
+// 同一用户同一链接正在处理时，复用那个任务。
+function startShortcutJob(userId, url) {
+  const key = `${userId} ${url}`;
+  let job = shortcutJobs.get(key);
+  if (!job) {
+    job = saveFromShortcut(userId, url)
+      .then((message) => ({ status: 200, success: true, message }))
+      .catch((err) => {
+        console.error('[shortcut] 提取失败', userId, url, err);
+        const readable = err instanceof XhsFetchError || err.message === PARSE_ERROR;
+        return { status: 500, success: false, message: readable ? err.message : '保存失败，请稍后重试' };
+      })
+      .finally(() => shortcutJobs.delete(key));
+    shortcutJobs.set(key, job);
+  }
+  return job;
+}
+
+app.post('/api/shortcut/save', async (req, res) => {
+  const reply = (status, success, message) => res.status(status).json({ success, message });
+  try {
+    const auth = req.headers.authorization || '';
+    const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+    const userId = token.startsWith(TOKEN_PREFIX) ? await findUserIdByApiToken(adminClient(), token) : null;
+    if (!userId) return reply(401, false, '令牌无效，请到网页重新生成');
+
+    const text = req.body?.url;
+    const url = typeof text === 'string' ? text.match(XHS_URL_RE)?.[0] : null;
+    if (!url) return reply(400, false, '没有找到小红书链接');
+
+    let timer;
+    const timeout = new Promise((resolve) => {
+      timer = setTimeout(resolve, SHORTCUT_WAIT_MS, { status: 202, success: true, message: '已收到，稍后在网页查看' });
+    });
+    const result = await Promise.race([startShortcutJob(userId, url), timeout]);
+    clearTimeout(timer);
+    reply(result.status, result.success, result.message);
+  } catch (err) {
+    console.error('[shortcut]', err.message);
+    reply(500, false, '保存失败，请稍后重试');
   }
 });
 
