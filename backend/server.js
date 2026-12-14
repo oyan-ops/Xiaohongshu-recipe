@@ -4,7 +4,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import 'dotenv/config';
 import { fetchXhsPost } from './lib/xhs.js';
 import { extractVideoFrames } from './lib/video.js';
-import { mirrorImage } from './lib/storage.js';
+import { mirrorImage, uploadImage } from './lib/storage.js';
 import {
   clientForUser, adminClient,
   insertRecipe, listRecipes, getRecipe, deleteRecipe, findRecipesBySource, updateRecipeTitle, listAllRecipeIdsAndCovers, updateRecipeCover,
@@ -20,6 +20,12 @@ const PORT = process.env.PORT || 3001;
 
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
+// 请求体解析失败时返回 JSON，而不是 express 默认的 HTML 错误页。
+app.use((err, _req, res, next) => {
+  if (err.type === 'entity.too.large') return res.status(413).json({ error: '上传内容太大，请压缩图片或减少张数' });
+  if (err.type === 'entity.parse.failed') return res.status(400).json({ error: '请求格式错误' });
+  next(err);
+});
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -177,6 +183,86 @@ app.post('/api/recipe/from-link', requireAuth, async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: err.message });
+  }
+});
+
+const MAX_SCREENSHOTS = 9;
+const SCREENSHOT_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
+
+function screenshotsError(images) {
+  if (!Array.isArray(images) || images.length === 0) return '请至少上传一张截图';
+  if (images.length > MAX_SCREENSHOTS) return `最多上传 ${MAX_SCREENSHOTS} 张截图`;
+  for (const img of images) {
+    if (!SCREENSHOT_TYPES.includes(img?.mediaType)) return '只支持 JPG、PNG、WebP 图片';
+    if (typeof img.data !== 'string' || !BASE64_RE.test(img.data)) return '图片数据缺失或格式错误';
+  }
+  return null;
+}
+
+app.post('/api/recipe/from-screenshots', requireAuth, async (req, res) => {
+  const images = req.body?.images;
+  let folderId = req.body?.folderId || null;
+  const invalid = screenshotsError(images);
+  if (invalid) return res.status(400).json({ error: invalid });
+  if (folderId && typeof folderId !== 'string') return res.status(400).json({ error: '文件夹参数错误' });
+
+  try {
+    const def = await ensureDefaultFolder(req.client, req.userId);
+    if (!folderId) folderId = def.id;
+
+    const hint = `这些是用户上传的截图（不是原帖配图），请忽略界面按钮和评论区，只提取菜谱内容。截图共 ${images.length} 张（index 0 到 ${images.length - 1}），imageIndex 请选最能代表成品的一张。如果截图里没有任何菜谱，返回 {"recipes": []}。`;
+    const content = [
+      ...images.map((img) => ({
+        type: 'image',
+        source: { type: 'base64', media_type: img.mediaType, data: img.data },
+      })),
+      { type: 'text', text: `${RECIPE_PROMPT}\n\n---\n${hint}` },
+    ];
+
+    const message = await anthropic.messages.create({
+      model: 'claude-opus-4-7',
+      max_tokens: 4096,
+      messages: [{ role: 'user', content }],
+    });
+
+    const text = message.content[0]?.text?.trim() || '';
+    let parsed = null;
+    try {
+      parsed = /^\[\s*\]$/.test(text) ? { recipes: [] } : parseRecipeJson(text);
+    } catch (e) {
+      console.warn('模型返回的 JSON 无法解析：', e.message);
+    }
+    if (!parsed) return res.status(500).json({ error: '无法解析模型返回内容' });
+
+    const recipes = (Array.isArray(parsed.recipes) ? parsed.recipes : [parsed])
+      .filter((r) => r?.title || r?.ingredients?.length || r?.steps?.length);
+    if (recipes.length === 0) return res.status(422).json({ error: '没有从截图中识别出菜谱' });
+
+    const saved = [];
+    for (const r of recipes) {
+      const idx = Number.isInteger(r.imageIndex) && images[r.imageIndex] ? r.imageIndex : 0;
+      let coverImage = null;
+      try {
+        coverImage = await uploadImage(Buffer.from(images[idx].data, 'base64'), images[idx].mediaType);
+      } catch (e) {
+        console.warn('截图封面上传失败：', e.message);
+      }
+      const row = await insertRecipe(req.client, req.userId, {
+        ...r,
+        folderId,
+        sourceUrl: null,
+        videoUrl: null,
+        coverImage,
+        author: null,
+      });
+      saved.push(row);
+    }
+
+    res.json({ success: true, recipes: saved, count: saved.length });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: '识别失败，请稍后重试' });
   }
 });
 

@@ -32,6 +32,25 @@ async function tryFetch(url, withXhsHeaders) {
   return resp;
 }
 
+// Upload an image buffer to Supabase Storage and return its public URL.
+// Throws on failure. `sourceUrl` is only a fallback for guessing the extension.
+export async function uploadImage(buf, contentType, sourceUrl = '') {
+  const ext = inferExt(contentType, sourceUrl);
+  const hash = crypto.createHash('sha1').update(buf).digest('hex').slice(0, 16);
+  const key = `${hash}.${ext}`;
+
+  const supa = adminClient();
+  const { error } = await supa.storage.from(BUCKET).upload(key, buf, {
+    contentType,
+    upsert: true,
+    cacheControl: '31536000',
+  });
+  if (error && !/already exists/i.test(error.message)) throw error;
+
+  const { data } = supa.storage.from(BUCKET).getPublicUrl(key);
+  return data.publicUrl;
+}
+
 // Download `url` and upload to Supabase Storage. Tries:
 //   1. direct fetch with XHS referer
 //   2. direct fetch without referer
@@ -61,20 +80,7 @@ export async function mirrorImage(url) {
     const contentType = resp.headers.get('content-type') || 'image/jpeg';
     const buf = Buffer.from(await resp.arrayBuffer());
     if (buf.length < 500) throw new Error('response too small, likely error page');
-    const ext = inferExt(contentType, url);
-    const hash = crypto.createHash('sha1').update(buf).digest('hex').slice(0, 16);
-    const key = `${hash}.${ext}`;
-
-    const supa = adminClient();
-    const { error } = await supa.storage.from(BUCKET).upload(key, buf, {
-      contentType,
-      upsert: true,
-      cacheControl: '31536000',
-    });
-    if (error && !/already exists/i.test(error.message)) throw error;
-
-    const { data } = supa.storage.from(BUCKET).getPublicUrl(key);
-    return data.publicUrl;
+    return await uploadImage(buf, contentType, url);
   } catch (err) {
     console.warn('mirrorImage upload failed for', url, err.message);
     return url;
