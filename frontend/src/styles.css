@@ -197,6 +197,42 @@ select.input { cursor: pointer; }
 .banner.success { background: var(--scallion-wash); color: var(--scallion); }
 .banner.hint { background: var(--tomato-wash); color: var(--tomato); width: 100%; margin: 0 0 16px; font-weight: 500; }
 
+/* ---------- Screenshots ---------- */
+.shots { margin-top: 16px; }
+.shots-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.shot { position: relative; }
+.shot img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: 14px;
+  border: 2px solid var(--line);
+  background: var(--line-soft);
+}
+.shot-remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--white);
+  border: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.shot-remove:hover:not(:disabled) { color: var(--chili); border-color: var(--tomato-line); }
+.shot-remove:disabled { opacity: .45; cursor: not-allowed; }
+
 /* ---------- Folders ---------- */
 .folder-bar {
   display: flex;

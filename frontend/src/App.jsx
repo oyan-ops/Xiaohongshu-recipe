@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   authFetch, apiUrl,
   sbListFolders, sbListRecipes, sbGetRecipe,
@@ -1520,6 +1520,49 @@ function ShareModal({ folder, onClose }) {
   );
 }
 
+const MAX_SHOTS = 9;
+const SHOT_MAX_EDGE = 2000;
+// 后端请求体上限 10MB，这里给 JSON 结构留点余量
+const SHOTS_BASE64_BUDGET = 9.5 * 1024 * 1024;
+// 识别模型对单张图片也有大小限制
+const SHOT_BASE64_MAX = 4.5 * 1024 * 1024;
+
+function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const src = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(src); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(src); reject(new Error('无法读取')); };
+    img.src = src;
+  });
+}
+
+// 压成 JPEG，返回不含 data: 前缀的 base64。超出单张额度时先降质量，再缩尺寸。
+async function compressShot(file, maxLength) {
+  const img = await loadImage(file);
+  const canvas = document.createElement('canvas');
+  let scale = Math.min(1, SHOT_MAX_EDGE / Math.max(img.naturalWidth, img.naturalHeight));
+  let quality = 0.85;
+  try {
+    for (;;) {
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff'; // 透明 PNG 转 JPEG 时底色会变黑
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const data = canvas.toDataURL('image/jpeg', quality).split(',')[1];
+      if (!data) throw new Error('无法读取');
+      if (data.length <= maxLength) return data;
+      if (quality > 0.7) quality -= 0.1;
+      else scale *= 0.85;
+    }
+  } finally {
+    canvas.width = 0; // iOS 的 canvas 内存有限，用完立即释放
+    canvas.height = 0;
+  }
+}
+
 function Extract({ folders, activeFolder, onExtracted }) {
   const [url, setUrl] = useState('');
   const [loading, setLoading] = useState(false);
@@ -1527,13 +1570,18 @@ function Extract({ folders, activeFolder, onExtracted }) {
   const [status, setStatus] = useState(null);
   const [clipHint, setClipHint] = useState('');
   const [destFolder, setDestFolder] = useState(activeFolder);
+  const [shots, setShots] = useState([]);
+  const shotsRef = useRef(shots);
+  const fileRef = useRef(null);
+  shotsRef.current = shots;
 
   useEffect(() => { if (activeFolder) setDestFolder(activeFolder); }, [activeFolder]);
+  useEffect(() => () => shotsRef.current.forEach((s) => URL.revokeObjectURL(s.preview)), []);
 
   const submit = async (raw) => {
     const target = extractXhsUrl(raw) || (raw || '').trim();
-    if (!target) return;
-    setLoading(true); setError(null); setStatus(null); setClipHint('');
+    if (!target || loading) return;
+    setLoading('link'); setError(null); setStatus(null); setClipHint('');
     try {
       const res = await authFetch('/api/recipe/from-link', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -1550,6 +1598,66 @@ function Extract({ folders, activeFolder, onExtracted }) {
       setStatus(data.duplicate
         ? `这条已经存过了${n > 1 ? `（${n} 道菜）` : ''}，正在打开我的食谱`
         : `已保存${n > 1 ? ` ${n} 道菜` : ''}，正在打开我的食谱`);
+      onExtracted?.();
+    } catch (e) { setError(e.message); }
+    finally { setLoading(false); }
+  };
+
+  const addShots = (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = ''; // 允许删掉后重新选同一张
+    if (files.length === 0) return;
+    const room = MAX_SHOTS - shots.length;
+    const added = files.slice(0, room).map((file) => {
+      const preview = URL.createObjectURL(file);
+      return { file, preview };
+    });
+    setShots([...shots, ...added]);
+    setStatus(null);
+    setError(files.length > room ? `最多上传 ${MAX_SHOTS} 张截图，多出的没有添加` : null);
+  };
+
+  const removeShot = (shot) => {
+    URL.revokeObjectURL(shot.preview);
+    setShots(shots.filter((s) => s !== shot));
+    setError(null);
+  };
+
+  const submitShots = async () => {
+    if (shots.length === 0 || loading) return;
+    setLoading('shots'); setError(null); setStatus(null); setClipHint('');
+    try {
+      const maxLength = Math.min(SHOT_BASE64_MAX, Math.floor(SHOTS_BASE64_BUDGET / shots.length));
+      const images = [];
+      // 逐张压缩，避免手机上同时解码多张大图
+      for (const [i, shot] of shots.entries()) {
+        let data;
+        try { data = await compressShot(shot.file, maxLength); }
+        catch { throw new Error(`第 ${i + 1} 张图片无法读取，请删除后换一张`); }
+        images.push({ mediaType: 'image/jpeg', data });
+      }
+      let res, text;
+      try {
+        res = await authFetch('/api/recipe/from-screenshots', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ images, folderId: destFolder }),
+        });
+        text = await res.text();
+      } catch {
+        throw new Error('网络连接失败，请检查网络后重试');
+      }
+      let body;
+      try { body = JSON.parse(text); }
+      catch {
+        throw new Error(res.status === 413
+          ? '图片太大，请减少张数后重试'
+          : `服务器返回异常 (HTTP ${res.status})，请稍后重试`);
+      }
+      if (!res.ok) throw new Error(body?.error || '识别失败，请稍后重试');
+      shots.forEach((s) => URL.revokeObjectURL(s.preview));
+      setShots([]);
+      const n = body.count || 1;
+      setStatus(`已保存${n > 1 ? ` ${n} 道菜` : ''}，正在打开我的食谱`);
       onExtracted?.();
     } catch (e) { setError(e.message); }
     finally { setLoading(false); }
@@ -1614,13 +1722,34 @@ function Extract({ folders, activeFolder, onExtracted }) {
         </div>
       )}
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-        <button className="btn primary" onClick={() => submit(url)} disabled={!url.trim() || loading}>
-          {loading ? '提取中…' : '提取食谱'}
+        <button className="btn primary" onClick={() => submit(url)} disabled={!url.trim() || !!loading}>
+          {loading === 'link' ? '提取中…' : '提取食谱'}
         </button>
-        <button className="btn ghost" onClick={pasteAndExtract} disabled={loading}>
+        <button className="btn ghost" onClick={pasteAndExtract} disabled={!!loading}>
           从剪贴板粘贴
         </button>
+        <button className="btn ghost" onClick={() => fileRef.current?.click()} disabled={!!loading}>
+          上传截图
+        </button>
+        <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={addShots} />
       </div>
+
+      {shots.length > 0 && (
+        <div className="shots">
+          <ul className="shots-grid">
+            {shots.map((shot, i) => (
+              <li key={shot.preview} className="shot">
+                <img src={shot.preview} alt={`截图 ${i + 1}`} />
+                <button type="button" className="shot-remove" aria-label={`删除截图 ${i + 1}`}
+                  onClick={() => removeShot(shot)} disabled={!!loading}>✕</button>
+              </li>
+            ))}
+          </ul>
+          <button className="btn primary" onClick={submitShots} disabled={!!loading}>
+            {loading === 'shots' ? '识别中…' : `识别 ${shots.length} 张截图`}
+          </button>
+        </div>
+      )}
 
       {error && <div className="banner error">{error}</div>}
       {status && !error && <div className="banner success">{status}</div>}
