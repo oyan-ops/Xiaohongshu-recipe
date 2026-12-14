@@ -42,9 +42,10 @@
 3. 在小红书 app 里看到喜欢的帖子 → 右上角分享 → 选「**小红书食谱**」
 4. 自动跳转到 app 并开始抓取
 
-#### iOS（变通方案）
-Safari 暂不支持 PWA share target。  
-小红书帖子点「分享 → 复制链接」→ 打开主屏幕的 PWA → 粘贴 → 抓取。
+#### iOS（快捷指令）
+Safari 暂不支持 PWA share target，可以改用 iPhone 快捷指令，从小红书分享面板一步保存。  
+👉 设置步骤见 [docs/ios-shortcut.md](docs/ios-shortcut.md)。  
+部署者需先在 Supabase 执行 [`migrations/005_add_api_tokens.sql`](migrations/005_add_api_tokens.sql)。
 
 ### 本地启动
 
@@ -73,6 +74,8 @@ cookies 会过期（数周到数月），失效后按上面的步骤重新复制
 #### 3. Supabase 建表
 
 数据模型现已包含 recipes / folders / folder_members / meal_plans / recipe_invites / plan_invites 等表，全部开启 RLS。详见 [TECH_STACK.md](TECH_STACK.md#数据库结构) 的「数据库结构」一节，按里面的字段建表即可。
+
+另外要在 Supabase 的 SQL Editor 里执行 [`migrations/005_add_api_tokens.sql`](migrations/005_add_api_tokens.sql)（iPhone 快捷指令的令牌表）。
 
 #### 4. 启动
 
@@ -114,6 +117,10 @@ frontend/
 - 文件夹：`/api/folders`（CRUD）, `/api/folders/reorder`, `/api/folders/:id/add-recipes`
 - 计划：`/api/plans`（CRUD + cooked toggle）, `/api/plans/invite`
 - 邀请：`/api/invites/:token` 系列, `/api/plan-invites/:token` 系列
+- iPhone 快捷指令：
+  - `GET /api/shortcut/token`（网页登录态）读取令牌 → `{ token }`，没有则为 `null`
+  - `POST /api/shortcut/token`（网页登录态）生成或重置令牌 → `{ token }`
+  - `POST /api/shortcut/save`（`Authorization: Bearer 个人令牌`，请求体 `{ url }`）→ `{ success, message }`
 
 ### 部署架构
 
@@ -121,13 +128,14 @@ frontend/
 - 前端：Render Static Site，从 GitHub 自动部署
 - 数据库：Supabase（免费层）
 - 推送 `main` 分支触发自动重新部署
+- 数据库迁移不会自动执行：部署快捷指令功能前，先在 Supabase 执行 `migrations/005_add_api_tokens.sql`
 
 ### 常见问题
 
 - **"cookies 可能已过期"** → 按[上面的步骤](#2-准备小红书-cookies--backendcookiestxt)从 Network 请求头重新复制 cookie（须含 `web_session`）；线上还要更新 Render 的 `XHS_COOKIES` 并点 "Save, rebuild, and deploy"
 - **Anthropic credit balance too low** → 去 https://console.anthropic.com/settings/billing 充值
 - **端口 3001 被占用** → `lsof -ti:3001 | xargs kill -9`
-- **iOS 分享后没有这个 app 选项** → 苹果暂不支持 PWA share target，目前只能手动复制粘贴
+- **iOS 分享后没有这个 app 选项** → 苹果暂不支持 PWA share target，请按 [docs/ios-shortcut.md](docs/ios-shortcut.md) 设置快捷指令
 
 ### 致谢
 
@@ -173,9 +181,10 @@ Paste a RedNote (Little Red Book) post URL → Claude turns it into a structured
 3. In Xiaohongshu, share any post → pick **小红书食谱**
 4. Auto-redirects and starts extracting
 
-#### iOS (workaround)
-Safari doesn't support PWA share targets yet.  
-Tap **Share → Copy Link** in Xiaohongshu → open the PWA → paste → extract.
+#### iOS (Shortcuts)
+Safari doesn't support PWA share targets yet. Use an iPhone Shortcut to save posts from the share sheet instead.  
+👉 Setup guide (in Chinese): [docs/ios-shortcut.md](docs/ios-shortcut.md).  
+Whoever deploys the app must first run [`migrations/005_add_api_tokens.sql`](migrations/005_add_api_tokens.sql) in Supabase.
 
 ### Local setup
 
@@ -204,6 +213,8 @@ For cloud deployment, set the same value as the `XHS_COOKIES` env var. After cha
 
 The data model now includes recipes / folders / folder_members / meal_plans / recipe_invites / plan_invites with RLS enabled. See the schema section in [TECH_STACK.md](TECH_STACK.md#数据库结构).
 
+Also run [`migrations/005_add_api_tokens.sql`](migrations/005_add_api_tokens.sql) in the Supabase SQL Editor (token table for the iPhone Shortcut).
+
 #### 4. Run
 
 ```bash
@@ -218,19 +229,26 @@ cd frontend && npm install && npm run dev  # http://localhost:5173
 
 See [TECH_STACK.md](TECH_STACK.md) for the full list. Grouped by domain: recipes, folders, meal plans, recipe/plan invites.
 
+iPhone Shortcut endpoints:
+
+- `GET /api/shortcut/token` (web session): read the token → `{ token }`, `null` if none
+- `POST /api/shortcut/token` (web session): create or reset the token → `{ token }`
+- `POST /api/shortcut/save` (`Authorization: Bearer <personal token>`, body `{ url }`) → `{ success, message }`
+
 ### Deployment
 
 - Backend: Render Web Service, auto-deploys from GitHub
 - Frontend: Render Static Site, auto-deploys from GitHub
 - Database: Supabase (free tier)
 - Push to `main` → auto redeploy
+- Database migrations don't run automatically: run `migrations/005_add_api_tokens.sql` in Supabase before deploying the Shortcut feature
 
 ### Troubleshooting
 
 - **"cookies expired"** → copy the cookie again from the Network request headers ([steps above](#2-rednote-cookies--backendcookiestxt); it must contain `web_session`); in production, also update `XHS_COOKIES` on Render and click "Save, rebuild, and deploy"
 - **Anthropic credit balance too low** → top up at https://console.anthropic.com/settings/billing
 - **Port 3001 in use** → `lsof -ti:3001 | xargs kill -9`
-- **No "share to app" option on iOS** → not supported by iOS yet; copy-paste workaround above
+- **No "share to app" option on iOS** → iOS doesn't support PWA share targets; set up the [iPhone Shortcut](docs/ios-shortcut.md) instead
 
 ### Credits
 
