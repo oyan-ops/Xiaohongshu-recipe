@@ -109,7 +109,10 @@ async function requireAuth(req, res, next) {
   }
 }
 
+// 与 frontend/src/App.jsx 的 XHS_URL_RE 规则一致。
+const XHS_URL_RE = /https?:\/\/(?:[\w-]+\.)*(?:xiaohongshu\.com|xhslink\.com|xhslink\.cn)\/[^\s　-〿＀-￯，。！？【】「」『』〔〕()（）]+/i;
 const PARSE_ERROR = '无法解析模型返回内容';
+const NO_RECIPE_ERROR = '没有从这条帖子里识别出菜谱';
 
 // 抓帖 → 查重 → 调模型 → 入库，from-link 和快捷指令共用。
 // 用 admin client 时必须传 dedupeUserId；用户自己的 client 靠 RLS 限定，不传。
@@ -160,9 +163,10 @@ async function extractFromLink({ client, userId, url, folderId, dedupeUserId }) 
   const parsed = parseRecipeJson(message.content[0].text);
   if (!parsed) throw new Error(PARSE_ERROR);
 
-  const recipes = Array.isArray(parsed.recipes) && parsed.recipes.length > 0
-    ? parsed.recipes
-    : [parsed];
+  // 模型没认出菜谱时不落库，避免存下"未命名菜谱"空记录
+  const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed.recipes) ? parsed.recipes : [parsed];
+  const recipes = list.filter((r) => r?.title || r?.ingredients?.length || r?.steps?.length);
+  if (recipes.length === 0) throw new Error(NO_RECIPE_ERROR);
 
   const saved = [];
   for (const r of recipes) {
@@ -184,9 +188,12 @@ async function extractFromLink({ client, userId, url, folderId, dedupeUserId }) 
 }
 
 app.post('/api/recipe/from-link', requireAuth, async (req, res) => {
-  const url = (req.body?.url || '').trim();
+  const text = (req.body?.url || '').trim();
   let folderId = req.body?.folderId || null;
-  if (!url) return res.status(400).json({ error: '缺少链接' });
+  if (!text) return res.status(400).json({ error: '缺少链接' });
+  // 只接受小红书链接：服务器会带着小红书 cookies 去请求，不能让它访问任意网址
+  const url = text.match(XHS_URL_RE)?.[0];
+  if (!url) return res.status(400).json({ error: '只支持小红书链接' });
 
   try {
     // Always run ensureDefaultFolder — it backfills orphan recipes into the
@@ -198,7 +205,7 @@ app.post('/api/recipe/from-link', requireAuth, async (req, res) => {
     res.json({ success: true, ...result });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: err.message });
+    res.status(err.message === NO_RECIPE_ERROR ? 422 : 500).json({ error: err.message });
   }
 });
 
@@ -770,8 +777,6 @@ app.post('/api/recipes/evaluate-all', requireAuth, async (req, res) => {
 // ─── 苹果快捷指令 ────────────────────────────────────────────────────────────
 // 个人令牌只在 /api/shortcut/save 里识别，requireAuth 不接受它。
 const TOKEN_PREFIX = 'mrr_';
-// 与 frontend/src/App.jsx 的 XHS_URL_RE 规则一致。
-const XHS_URL_RE = /https?:\/\/(?:[\w-]+\.)*(?:xiaohongshu\.com|xhslink\.com|xhslink\.cn)\/[^\s　-〿＀-￯，。！？【】「」『』〔〕()（）]+/i;
 // iOS 请求约 60 秒超时，超过这个时间就先回 202，后台继续处理。
 const SHORTCUT_WAIT_MS = 25_000;
 // `${userId} ${link}` → 处理中的任务。仅单进程内有效。
@@ -817,7 +822,7 @@ function startShortcutJob(userId, url) {
       .then((message) => ({ status: 200, success: true, message }))
       .catch((err) => {
         console.error('[shortcut] 提取失败', userId, url, err);
-        const readable = err instanceof XhsFetchError || err.message === PARSE_ERROR;
+        const readable = err instanceof XhsFetchError || err.message === PARSE_ERROR || err.message === NO_RECIPE_ERROR;
         return { status: 500, success: false, message: readable ? err.message : '保存失败，请稍后重试' };
       })
       .finally(() => shortcutJobs.delete(key));

@@ -453,7 +453,7 @@ test('缺陷：同一帖子用两个不同短链分享，不应重复落库', { 
   assert.equal(recipesOf('short').length, 1);
 });
 
-test('缺陷：模型返回空 recipes（帖子不是菜谱）不应保存空菜谱', { todo: 'server.js:163-165' }, async () => {
+test('模型返回空 recipes（帖子不是菜谱）→ 不保存空菜谱', async () => {
   const token = await newToken('empty');
   const r = await save(token, 'http://xhslink.com/a/norecipe1');
   check('空 recipes', '失败提示，不落库', r);

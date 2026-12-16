@@ -60,10 +60,21 @@ function describeMissingNote(finalUrl, data) {
 // 手动跟随跳转：Node 的 fetch 跨域名跳转（如 xiaohongshu.com → rednote.com）时会丢掉 Cookie，
 // 海外机房 IP 常被导到 rednote.com，丢了 cookie 就只能落到登录页。这里每一跳都带上 cookie 并记录路径。
 const MAX_REDIRECTS = 8;
+// 只允许请求小红书自己的域名（含跳转经过的每一跳），cookies 不会被带去别的网站
+const XHS_HOST_RE = /(^|\.)(xiaohongshu\.com|xhslink\.com|xhslink\.cn|rednote\.com)$/i;
+function assertXhsUrl(href) {
+  let u;
+  try { u = new URL(href); } catch { throw new XhsFetchError('链接格式不对', { retryable: false }); }
+  if (!/^https?:$/.test(u.protocol) || !XHS_HOST_RE.test(u.hostname)) {
+    throw new XhsFetchError('只支持小红书链接', { retryable: false });
+  }
+}
+
 async function fetchFollowingRedirects(url, cookieStr) {
   let current = url;
   const hops = [];
   for (let i = 0; i <= MAX_REDIRECTS; i++) {
+    assertXhsUrl(current);
     const resp = await fetch(current, {
       headers: {
         'Cookie': cookieStr,
